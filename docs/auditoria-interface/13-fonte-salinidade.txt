@@ -1,0 +1,83 @@
+- link "Embrapa":
+  - /url: https://www.embrapa.br/busca-de-solucoes-tecnologicas/-/produto-servico/7248/uzumwebmorango---uzum-web-morango
+  - img "Embrapa"
+- link "Ajuda":
+  - /url: ajuda.html
+  - img "Ajuda"
+- link "Bibliografia":
+  - /url: bibliografia.html
+  - img "Bibliografia"
+- link "Distúrbios":
+  - /url: disturbios.html
+  - img "Distúrbios"
+- link "Diagnóstico":
+  - /url: ./
+  - img "Diagnóstico"
+- img "Voltar"
+- generic: UZUM Morango - Sistema especialista para diagnóstico de doenças, pragas e distúrbios fisiológicos em morangueiros
+- heading "Salinização (excesso de sal)" [level=1]
+- generic: Bernardo Ueno
+- heading "Sintomas" [level=2]
+- paragraph: O excesso de nutrientes salinos solúveis pode provocar danos às plantas de morangueiro que vão desde a inibição do desenvolvimento normal das plantas, queima de folhas, sépalas e outros órgãos da planta até a necrose das raízes e morte das plantas. Os sintomas mais típicos vistos em lavouras de morangueiros é a queima da borda das folhas e sépalas. Esses locais acumulam o excesso de sais que sai pelos hidatódios presentes na borda das folhas junto com a água de gutação. O sistema radicular também é afetado, inibindo a formação de raízes mais finas, necrosando-as, ficando com pouco volume radicular. As raízes ficam com coloração escurecida, restando somente as mais grossas; Em casos mais graves ocorre a morte das raízes.
+- heading "Prevenção, controle e manejo" [level=2]
+- paragraph: A planta de morangueiro é bastante sensível à salinidade do solo, portanto o controle adequado da condutividade elétrica do solo ou do substrato onde o morangueiro será cultivado é essencial para que não ocorra danos pelo excesso de sais minerais. No sistema semi-hidropônico, a condutividade elétrica deve ser sempre monitorada. Havendo possibilidade, pode se usar água para forçar a lixiviação dos sais minerais em excesso por lixiviação, até atingir a condutividade elétrica desejada. Deve-se tomar muito cuidado nas doses de adubos que serão aplicados ao morangueiro. O parcelamento maior nas adubações também pode ajudar na diminuição da concentração de sais no local de cultivo do morangueiro. Não é recomendado retirar as folhas queimadas pelo excesso de sais, porque isso acaba concentrado ainda mais sais nas partes restantes da planta, reduzindo o seu vigor, que será necessário para que ela possa se recuperar do dano.
+- heading "Informações adicionais" [level=2]
+- list:
+  - text: "TIMM, L.C.; TAVARES, V.E.Q.; BAMBERG, A.L.; FARIA, L.C.; REISSER JÚNIOR, C.; ESTRELA, C.C.; FRAGA, R.S. Manejo da água. In: ANTUNES, L.E.C.; REISSER JÚNIOR, C.; SCHWENGBER, J.E. Morangueiro. Brasília: Embrapa, p.281-332, 2016."
+  - link "https://www.embrapa.br/busca-de-publicacoes/-/publicacao/1092843/morangueiro":
+    - /url: https://ainfo.cnptia.embrapa.br/digital/bitstream/item/179724/1/Luis-Eduardo-MORANGUEIRO-miolo.pdf#page=281
+  - text: "GONÇALVES, M.A.; VIGNOLO, G.K.; ANTUNES, L.E.C.; REISSER JÚNIOR, C. Produção de morango fora do solo. Pelotas: Embrapa Clima Temperado (Documentos, 410), 32p., 2016."
+  - link "https://www.embrapa.br/busca-de-publicacoes/-/publicacao/1048342/producao-de-morango-fora-do-solo":
+    - /url: https://ainfo.cnptia.embrapa.br/digital/bitstream/item/145140/1/Documento-410.pdf
+  - text: "MELO, G.W.B.; BORTOLOZOELLO, A.R. Manejo da nutrição. In: EMBRAPA. Produção de morangos no sistema semi-hidropônico. Bento Gonçalves: Embrapa Uva e Vinho (Sistemas de Produção, 15), 2006."
+  - link "https://sistemasdeproducao.cnptia.embrapa.br/FontesHTML/Morango/MorangoSemiHidroponico/nutricao.htm":
+    - /url: https://sistemasdeproducao.cnptia.embrapa.br/FontesHTML/Morango/MorangoSemiHidroponico/nutricao.htm
+- heading "Imagens" [level=2]
+- 'figure "Queima de borda das folhas do morangueiro devido ao excesso de sais minerais Imagem: Bernardo Ueno"':
+  - img "Queima de borda das folhas do morangueiro devido ao excesso de sais minerais"
+  - text: Queima de borda das folhas do morangueiro devido ao excesso de sais minerais
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Queima de borda das folhas do morangueiro devido ao excesso de sais minerais Imagem: Bernardo Ueno"':
+  - img "Queima de borda das folhas do morangueiro devido ao excesso de sais minerais"
+  - text: Queima de borda das folhas do morangueiro devido ao excesso de sais minerais
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Queima de borda das folhas do morangueiro devido ao excesso de sais minerais Imagem: Bernardo Ueno"':
+  - img "Queima de borda das folhas do morangueiro devido ao excesso de sais minerais"
+  - text: Queima de borda das folhas do morangueiro devido ao excesso de sais minerais
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Queima de borda das sépalas do morangueiro devido ao excesso de sais minerais Imagem: Bernardo Ueno"':
+  - img "Queima de borda das sépalas do morangueiro devido ao excesso de sais minerais"
+  - text: Queima de borda das sépalas do morangueiro devido ao excesso de sais minerais
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Água de gutação saindo pelas bordas da folha de morangueiro Imagem: Bernardo Ueno"':
+  - img "Água de gutação saindo pelas bordas da folha de morangueiro"
+  - text: Água de gutação saindo pelas bordas da folha de morangueiro
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Água de gutação saindo pelas pontas das sépalas de morangueiro Imagem: Bernardo Ueno"':
+  - img "Água de gutação saindo pelas pontas das sépalas de morangueiro"
+  - text: Água de gutação saindo pelas pontas das sépalas de morangueiro
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Acúmulo de sais minerais (cor branca, visualizada dentro do círculo vermelho) na borda da folha Imagem: Bernardo Ueno"':
+  - img "Acúmulo de sais minerais (cor branca, visualizada dentro do círculo vermelho) na borda da folha"
+  - text: Acúmulo de sais minerais (cor branca, visualizada dentro do círculo vermelho) na borda da folha
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Acúmulo de sais minerais (cor branca, visualizada dentro do círculo vermelho) na borda da folha Imagem: Bernardo Ueno"':
+  - img "Acúmulo de sais minerais (cor branca, visualizada dentro do círculo vermelho) na borda da folha"
+  - text: Acúmulo de sais minerais (cor branca, visualizada dentro do círculo vermelho) na borda da folha
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Planta de morangueiro sadia, com raízes de cor clara e presença de muitas raízes finas Imagem: Bernardo Ueno"':
+  - img "Planta de morangueiro sadia, com raízes de cor clara e presença de muitas raízes finas"
+  - text: Planta de morangueiro sadia, com raízes de cor clara e presença de muitas raízes finas
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Raízes danificadas em diferentes níveis, resultando em necrose (escurecimento) das raízes e morte de plantas, devido à queima por excesso de sais minerais Imagem: Bernardo Ueno"':
+  - img "Raízes danificadas em diferentes níveis, resultando em necrose (escurecimento) das raízes e morte de plantas, devido à queima por excesso de sais minerais"
+  - text: Raízes danificadas em diferentes níveis, resultando em necrose (escurecimento) das raízes e morte de plantas, devido à queima por excesso de sais minerais
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Mudas de morangueiro sadias em sistema semi-hidropônico com raízes de cor clara e presença de muitas raízes finas Imagem: Bernardo Ueno"':
+  - img "Mudas de morangueiro sadias em sistema semi-hidropônico com raízes de cor clara e presença de muitas raízes finas"
+  - text: Mudas de morangueiro sadias em sistema semi-hidropônico com raízes de cor clara e presença de muitas raízes finas
+  - paragraph: "Imagem: Bernardo Ueno"
+- 'figure "Mudas de morangueiro em sistema semi-hidropônico com folhas queimadas e raízes escuras e danificadas pela alta condutividade elétrica do substrato onde a muda foi transplantada Imagem: Bernardo Ueno"':
+  - img "Mudas de morangueiro em sistema semi-hidropônico com folhas queimadas e raízes escuras e danificadas pela alta condutividade elétrica do substrato onde a muda foi transplantada"
+  - text: Mudas de morangueiro em sistema semi-hidropônico com folhas queimadas e raízes escuras e danificadas pela alta condutividade elétrica do substrato onde a muda foi transplantada
+  - paragraph: "Imagem: Bernardo Ueno"

@@ -1,0 +1,154 @@
+{
+  "notebook": "notebooks/AquaVita_Tudo_Colab.ipynb",
+  "sha256_notebook": "73b32aa39e6caca5632de52f7c6ea90ece18e32cc4b916b6ad66b02aec47ac94",
+  "arquivos": {
+    "requirements.txt": {
+      "origem": "celula_writefile",
+      "sha256_original": "2a19ee95a52567762e16bcbede04afbb5232711e67b6f323b455d44d70563789"
+    },
+    "analise_folha.py": {
+      "origem": "celula_writefile",
+      "sha256_original": "3493388a8223a199ba57e42589026fd56b759c62f35fb2a9365cd734a9b56921"
+    },
+    "segunda_opiniao.py": {
+      "origem": "celula_writefile",
+      "sha256_original": "32ebc522b0ad6e925920212c2a6cebb73ae3cb53f9f56c705d6dc8ba75cc03fe"
+    },
+    "rag_heatmap.py": {
+      "origem": "celula_writefile",
+      "sha256_original": "8e506772368feba62ad14f30eafeeec8f21bafe53d66f6a140c08872fd0aeef9"
+    },
+    "cultivo_v151.py": {
+      "origem": "celula_writefile",
+      "sha256_original": "4e11fb758c5329be2857f1e4889eb9a54d866b2c1595fcf309c3242e865ed58c"
+    },
+    "cultivo_agente.py": {
+      "origem": "celula_writefile",
+      "sha256_original": "4c1e63f2b78eb6153b4563e4c24fe349338dae92a03c64c95cb4b1462f7f8202"
+    },
+    "clima.py": {
+      "origem": "celula_writefile",
+      "sha256_original": "314aa729c83a174ba165813a1e6d70b6ab59941da354f9f31a862b5bffb1fa74"
+    },
+    "aquavita/servicos/clima.py": {
+      "origem": "celula_writefile",
+      "sha256_original": "29e754b49c484f3bba58568b0e28787a5fc19db7918d437359cccd57e71dd615"
+    },
+    "relatorio.py": {
+      "origem": "celula_writefile",
+      "sha256_original": "82f1c8d7a646433797b6c76af0fe6762a9cdde91a336ea90119916603b3a5281"
+    },
+    "app.py": {
+      "origem": "celula_writefile",
+      "sha256_original": "ecea6c6e6e451b4e3ed403b13896dc9774d94bd9f8ef3cc8387bb849444b0ef3"
+    },
+    "web/index.html": {
+      "origem": "celula_writefile",
+      "sha256_original": "b61b28c0e5285deffe007ce5342bc892945f8e1edcd1e3f4759ee42f0be52d64"
+    },
+    "web/fonts.css": {
+      "origem": "celula_writefile",
+      "sha256_original": "7e1985f3f737eaa92f07c164f89746d6f9247822fa9c1adc9f2faf256c855c85"
+    },
+    "modelo/folha_boa_ruim_v4.1.keras": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "9b4624813e2389e9fff7f03e5e690aab98bb63ee189880bd6179ef3dbdcb3da9"
+    },
+    "base_rag/chunks.jsonl": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "6efe67e62455d692523f84fda38e1479bcfba3f0e84dfdfeeec8023969af1173"
+    },
+    "base_rag/configuracao.json": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "64b01cd399196cbfd1ecd6a69fd2bb7761803d82805cd2ac69f512d206e81274"
+    },
+    "base_rag/decisoes_curadoria.json": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "f55e82d0c69e1702bde945e75f7033f3f42682fc460069fb84cc7eeebb6fd838"
+    },
+    "base_rag/embeddings.npy": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "445eca0fb7b944e26f106fad3b3c55c2037114897fbbcae864a4e265524a8f9c"
+    },
+    "base_rag/fontes_utilizadas.json": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "6e9c56cc512a3766258c975e7d471f53f7daa24241652063cf54987c8d0c92df"
+    },
+    "base_rag/manifesto_arquivos.json": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "92b57e984fb671b79af55c386b11c4f0da3f262f67c7b3cf02f885c7ddac4f57"
+    },
+    "base_rag/manifesto_fontes.json": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "e0f80b33739cb02ee67e5180a21a1e8fdb944e0cb2a184ab36027477c394c1d7"
+    },
+    "base_rag/manifesto_pdfs_completo.json": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "d2026fe859bd2adf981e67a02652896e7eef42412d3c32ab448b4fae89f4f770"
+    },
+    "base_rag/relatorio_extracao.csv": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "92a6d7753b9ac8df303f4bdce020c39f140b0dea2b1ef0dc760227da5683da7d"
+    },
+    "base_doencas/chunks.jsonl": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "2f1c4ace8ac8e381a9bfbb00acfc445e0cc0186a48324892db0de27c7c4c9bc2"
+    },
+    "base_doencas/configuracao.json": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "e3d1dbe3e2a9a5b7fc4d40454a3e3fafe9c67aeb0db517d199bc006baa7fbba6"
+    },
+    "base_doencas/embeddings.npy": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "06b7a9942795bf58511b200cc7d27ce1d4fcebf9eba0df893832847bb721feff"
+    },
+    "base_doencas/fontes_utilizadas.json": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "e6f139a01d1fbd08bbcf8f437c141bc324cc0400e13c891789c3117fc48f1824"
+    },
+    "base_doencas/licencas.json": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "4253bfe55c47fe48c44a34793d2c0e0dbdb6c137783af05d7389bf6b61ba8b29"
+    },
+    "relatorio_arquivos/Fraunces-600.ttf": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "8c51102b1ca0e7e3af22edb584de45612084e45f3479af2200d52013215c8ee9"
+    },
+    "relatorio_arquivos/Nunito-400.ttf": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "d8999acc687e0423914a801f9d4b6c0c5b9fc62932d51f7ebd40cca5be7ddc9d"
+    },
+    "relatorio_arquivos/Nunito-700.ttf": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "5ce2fcb937fe4c23d3100f7a81e3554194733abaf90c1f9388f11b714d6e7b01"
+    },
+    "relatorio_arquivos/logo.png": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "3fe62885fe1dc68e696f911ceed4d6f057bf5f674ad672137f89dee0078d986c"
+    },
+    "web/fonts/6NU78FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0KxC9TeA.woff2": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "7234ed860a9cc83045413c4faee63c960a8f2d1917adcf728119307d56e0d783"
+    },
+    "web/fonts/6NU78FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0KxCFTeO-U.woff2": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "a2930b27d13a228bd9ab6a49269b5f800237892ad560cb9dd7fab01b1620f88e"
+    },
+    "web/fonts/6NUs8FyLNQOQZAnv9ZwNjucMHVn85Ni7emAe9lKqZTnbB-gzTK0K1ChJdt9hFwpX9W37loF4mv0iQg.woff2": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "49a8da634dea704e4d3b1770f939d686a27786b24c98111883a472c7a6fe8345"
+    },
+    "web/fonts/6NUs8FyLNQOQZAnv9ZwNjucMHVn85Ni7emAe9lKqZTnbB-gzTK0K1ChJdt9hFwpX9W37loF4mvMiQvTm.woff2": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "55f92400f4a0f23ebeca79dca7fa3095789dbbafaebc861ad1dcdab2c907e044"
+    },
+    "web/fonts/XRXV3I6Li01BKofINeaB.woff2": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "ba344451eab25b217a165363b1982048a5e5830a0daf36577973955a04cac793"
+    },
+    "web/fonts/XRXV3I6Li01BKofIO-aBXso.woff2": {
+      "origem": "arquivo_embutido",
+      "sha256_original": "2c8d792869818ecb253a46bc3c63c7013df7aac2f69291c3c85e5cdc94160960"
+    }
+  }
+}

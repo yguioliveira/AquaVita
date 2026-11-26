@@ -1,0 +1,10 @@
+{
+  "referencias_locais_validas": true,
+  "links_locais_verificados": 104,
+  "secoes_de_testes": 7,
+  "perguntas": 12,
+  "fotografias": 8,
+  "bugs": 9,
+  "paginas_pdf": 2,
+  "limite_qa": "Consistencia de arquivos e vinculos; nao representa aprovacao funcional dos casos que falharam."
+}

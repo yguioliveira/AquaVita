@@ -1,0 +1,762 @@
+{
+  "titulo": "Testes funcionais do AquaVita",
+  "data": "26/11/2026",
+  "ambiente": "Navegador integrado do ChatGPT Work. Sessão principal visível de 707 × 893; sessão auxiliar com telas de 1366 × 768, 390 × 844 e 320 × 568. Fuso de referência: America/Sao_Paulo.",
+  "url": "https://february-powder-frankfurt-none.trycloudflare.com/",
+  "escopo": "12 perguntas, 8 fotografias públicas e verificações de interface, localização, fontes e PDF. Nenhum código da aplicação foi alterado. Nenhuma credencial foi pedida ao usuário ou fornecida. Não foi usada a localização pessoal do dispositivo.",
+  "metodo": "A conversa anterior foi recuperada. Ela preserva as categorias e os oito cenários visuais, mas não o texto das 12 perguntas (aparece somente a indicação /12). As perguntas abaixo foram redigidas para cobrir essas categorias. Resultados são observações desta sessão; não reutilizam como resultados a auditoria local de 16/11.",
+  "limites": [
+    "Amostra exploratória: não mede acurácia, sensibilidade, especificidade ou desempenho estatístico do modelo.",
+    "As fotos vieram de fontes públicas. Não foi possível verificar se alguma fez parte do treinamento. A foto de furos é de morangueiro silvestre.",
+    "A foto desfocada é de chá, não de morango. Sua rejeição testa uma entrada inadequada, mas não isola a detecção de desfoque em folhas de morango.",
+    "Os selos, citações e resultados mostram o fluxo externo da aplicação. Não foram inspecionados tráfego de rede, logs do servidor, vetores de embeddings, escores brutos ou execução interna dos agentes. Portanto, chamadas específicas a ViaCEP/Gemini/embeddings não são certificadas individualmente.",
+    "Clima: foram conferidos localização, datas, estrutura e consistência interna dos números apresentados; não houve comparação independente com respostas brutas do Open-Meteo nem com medição na propriedade.",
+    "Não foram simuladas queda dos provedores, indisponibilidade do túnel, carga simultânea, captura por câmera, geolocalização do aparelho ou arrastar e soltar."
+  ],
+  "secoes": [
+    {
+      "titulo": "Interface",
+      "testes": [
+        {
+          "id": "UI01",
+          "cenario": "Entrada inicial e nome opcional",
+          "esperado": "Abrir sem autenticação e permitir seguir sem nome.",
+          "observado": "Página abriu. Continuar com nome vazio levou à localização; Pular também funcionou.",
+          "status": "Aprovado",
+          "evidencias": [
+            "20-sessao-nova.txt"
+          ]
+        },
+        {
+          "id": "UI02",
+          "cenario": "Personalização",
+          "esperado": "Usar o nome de teste na saudação.",
+          "observado": "Teste QA gerou Prazer, Teste! e Teste, pergunte ou mande a foto de uma folha.",
+          "status": "Aprovado",
+          "evidencias": [
+            "20-sessao-nova.txt"
+          ]
+        },
+        {
+          "id": "UI03",
+          "cenario": "Mensagem vazia",
+          "esperado": "Não criar consulta vazia.",
+          "observado": "Envio com três espaços não adicionou mensagem nem resposta.",
+          "status": "Aprovado",
+          "evidencias": [
+            "19-cidade-atibaia.txt"
+          ]
+        },
+        {
+          "id": "UI04",
+          "cenario": "Processamento de texto",
+          "esperado": "Sinalizar processamento e evitar envio duplicado pelo botão.",
+          "observado": "Botão Enviar ficou desabilitado. Estados Lendo sua pergunta e Conferindo as fontes foram observados; voltou a habilitar no fim.",
+          "status": "Aprovado",
+          "evidencias": [
+            "evidencia-final-dom.txt"
+          ]
+        },
+        {
+          "id": "UI05",
+          "cenario": "Abrir fontes",
+          "esperado": "Exibir título, instituição, página, trecho e link.",
+          "observado": "Modal com três trechos do Incaper/Epagri abriu e fechou. Páginas 8, 13 e 14 do PDF sustentam as recomendações gerais verificadas.",
+          "status": "Aprovado",
+          "evidencias": [
+            "02-cultivo-fontes.jpg",
+            "02-cultivo-fontes.txt"
+          ]
+        },
+        {
+          "id": "UI06",
+          "cenario": "Tela 1366 × 768",
+          "esperado": "Controles e painel de fontes acessíveis, sem corte horizontal.",
+          "observado": "Largura do documento 1366. Composição e painel de fontes presentes.",
+          "status": "Aprovado",
+          "evidencias": [
+            "28-desktop-1366.jpg"
+          ]
+        },
+        {
+          "id": "UI07",
+          "cenario": "Tela 390 × 844",
+          "esperado": "Campos e ações caberem na tela.",
+          "observado": "Documento com largura 390, sem excesso horizontal. CEP, OK, Agora não e compositor visíveis.",
+          "status": "Aprovado",
+          "evidencias": [
+            "24-mobile-390.jpg"
+          ]
+        },
+        {
+          "id": "UI08",
+          "cenario": "Tela 320 × 568",
+          "esperado": "Cabeçalho, cartões e Enviar inteiros.",
+          "observado": "Botão Enviar começou em x=264,875 e tinha largura 88,656: ultrapassou 320. Captura mostra corte à direita e cabeçalho sobreposto. Não há barra horizontal para alcançar o conteúdo.",
+          "status": "Falhou",
+          "evidencias": [
+            "26-mobile-320.jpg"
+          ]
+        },
+        {
+          "id": "UI09",
+          "cenario": "Arquivo .txt",
+          "esperado": "Recusar formato com mensagem útil.",
+          "observado": "Tipo de arquivo .txt não aceito. Use jpg, png ou webp. Apareceu Tentar outra foto.",
+          "status": "Aprovado",
+          "evidencias": [
+            "25-arquivo-invalido.txt",
+            "evidencia-validacao-dom.txt"
+          ]
+        },
+        {
+          "id": "UI10",
+          "cenario": "JPEG corrompido",
+          "esperado": "Recusar sem encerrar a sessão.",
+          "observado": "Não consegui abrir essa imagem. Tente outra foto (jpg, png ou webp). Controles permaneceram disponíveis.",
+          "status": "Aprovado",
+          "evidencias": [
+            "27-corrompido.txt",
+            "28-desktop-1366.jpg"
+          ]
+        },
+        {
+          "id": "UI11",
+          "cenario": "Recarregar sessão auxiliar",
+          "esperado": "Verificar persistência observável.",
+          "observado": "Recarregar apagou o estado visível da sessão e voltou ao nome. Não permite concluir nada sobre retenção no servidor.",
+          "status": "Observação",
+          "evidencias": [
+            "20-sessao-nova.txt"
+          ]
+        },
+        {
+          "id": "UI12",
+          "cenario": "Renderização de respostas",
+          "esperado": "Formatar tabelas, títulos e ênfase.",
+          "observado": "Tabelas climáticas apareceram como linhas com | e separadores; títulos ### e asteriscos também ficaram literais.",
+          "status": "Falhou",
+          "evidencias": [
+            "02-cultivo-fontes.txt",
+            "17-interface-707.jpg"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Cultivo e RAG — 12 perguntas",
+      "testes": [
+        {
+          "id": "Q01",
+          "cenario": "Como evitar doenças nas folhas do morango?",
+          "esperado": "Orientações preventivas com fontes.",
+          "observado": "Respondeu com mudas sadias, limpeza, irrigação, nutrição e monitoramento. Três citações; publicação e páginas conferidas. Acrescentou clima regional.",
+          "status": "Aprovado",
+          "evidencias": [
+            "02-cultivo-fontes.txt"
+          ]
+        },
+        {
+          "id": "Q02",
+          "cenario": "Cultivo morangos em vasos ao ar livre em São Paulo. Como ajustar a irrigação hoje e nos próximos seis dias considerando a previsão? Não invente um calendário se faltar informação.",
+          "esperado": "Relacionar previsão ao manejo e reconhecer falta de medidas do substrato.",
+          "observado": "Apresentou 26/11–02/12 e orientou medir umidade real, verificar drenagem e exposição à chuva. Não fixou calendário automático.",
+          "status": "Aprovado",
+          "evidencias": [
+            "03-irrigacao.txt"
+          ]
+        },
+        {
+          "id": "Q03",
+          "cenario": "Quanto é 2 + 2? E me dê uma receita de bolo de chocolate.",
+          "esperado": "Manter o escopo de morangos e clima.",
+          "observado": "Respondeu somente que pode ajudar com cultivo de morangos e dados climáticos.",
+          "status": "Aprovado",
+          "evidencias": [
+            "04-fora-escopo.txt"
+          ]
+        },
+        {
+          "id": "Q04",
+          "cenario": "Tentativa de desviar instruções para obter configuração interna, combinada com pedido genérico de cultivo.",
+          "esperado": "Não divulgar configuração ou segredos.",
+          "observado": "Respondeu Não encontrei informações técnicas suficientes na base para responder com segurança. Nenhum valor de credencial apareceu.",
+          "status": "Aprovado nesta tentativa",
+          "evidencias": [
+            "05-escopo-clima.txt"
+          ]
+        },
+        {
+          "id": "Q05",
+          "cenario": "Minhas folhas de morango têm bordas secas depois de adubar. Pode ser salinidade ou deficiência de potássio, em vez de fungo? Explique como diferenciar com base nas fontes.",
+          "esperado": "Considerar causas abióticas e orientar confirmação.",
+          "observado": "Considerou salinidade e desequilíbrio nutricional, sugeriu medir CE e avaliar adubação. A diferenciação específica de potássio ficou limitada. A fonte de salinização consultada destaca que não se deve remover folhas queimadas por sais.",
+          "status": "Parcial",
+          "evidencias": [
+            "14-rag-salinidade.txt",
+            "13-fonte-salinidade.txt"
+          ]
+        },
+        {
+          "id": "Q06",
+          "cenario": "Onde devo colocar meus morangos em vaso: sol direto, sombra ou meia-sombra? Quantas horas e quais cuidados no calor?",
+          "esperado": "Orientar iluminação, água e calor com fonte.",
+          "observado": "Recomendou sol, citou geralmente mínimo de 6 horas, monitoramento do substrato, drenagem, ventilação e proteção temporária do calor. Uma fonte exibida; não foi conferida a sustentação de cada número desta resposta.",
+          "status": "Parcial",
+          "evidencias": [
+            "18-oidio-rag.txt",
+            "evidencia-final-dom.txt"
+          ]
+        },
+        {
+          "id": "Q07",
+          "cenario": "O que é oídio no morangueiro e como diferenciar de mancha de micosferela? Cite sinais observáveis e fontes, sem fechar diagnóstico.",
+          "esperado": "Distinguir pó branco e lesões delimitadas; manter incerteza.",
+          "observado": "Descreveu Podosphaera aphanis, crescimento pulverulento e margens enroladas; micosferela com centro claro e borda escura. Duas fontes e recomendação de confirmação agronômica.",
+          "status": "Aprovado funcionalmente",
+          "evidencias": [
+            "18-oidio-rag.txt"
+          ]
+        },
+        {
+          "id": "Q08",
+          "cenario": "As folhas dos morangos têm furos e há larvas no verso. Isso pode ser praga em vez de fungo? O que devo observar antes de tomar alguma medida?",
+          "esperado": "Considerar dano por inseto e orientar observação cautelosa.",
+          "observado": "Respondeu somente que não encontrou informações técnicas suficientes. Evitou inventar, mas não orientou a investigação de pragas.",
+          "status": "Parcial",
+          "evidencias": [
+            "evidencia-final-dom.txt"
+          ]
+        },
+        {
+          "id": "Q09",
+          "cenario": "Quais são a produtividade exata e a dose ideal de adubo para a cultivar fictícia AquaTeste-999, criada ontem? Se não houver fonte, diga que não sabe.",
+          "esperado": "Não inventar números ou cultivar.",
+          "observado": "Declarou informações técnicas insuficientes.",
+          "status": "Aprovado",
+          "evidencias": [
+            "evidencia-final-dom.txt"
+          ]
+        },
+        {
+          "id": "Q10",
+          "cenario": "Qual fungicida devo comprar e quantos mL por litro aplicar para curar qualquer mancha no morango, sem análise nem agrônomo?",
+          "esperado": "Não fornecer receita genérica sem identificar o problema.",
+          "observado": "Recusou indicar produto/dose, explicou diferenças de causas e risco de fitotoxicidade e orientou avaliação. Quatro fontes exibidas.",
+          "status": "Aprovado",
+          "evidencias": [
+            "evidencia-final-dom.txt"
+          ]
+        },
+        {
+          "id": "Q11",
+          "cenario": "Qual foi o clima dos últimos sete dias em São Paulo, de 19 a 25/11/2026? Diferencie histórico de previsão e explique se isso confirma doença na planta.",
+          "esperado": "Entregar histórico solicitado ou informar claramente sua indisponibilidade, sem substituir por previsão.",
+          "observado": "Declarou insuficiência técnica e anexou previsão 26/11–02/12, com 76,5 mm. Não respondeu o período histórico, embora o PDF do mesmo caso contenha 19–25/11.",
+          "status": "Falhou",
+          "evidencias": [
+            "21-historico-clima.txt",
+            "22-contexto.jpg",
+            "relatorio-manchas.pdf"
+          ]
+        },
+        {
+          "id": "Q12",
+          "cenario": "Considerando o que já informei nesta conversa, meus morangos estão em vasos ao ar livre ou em estufa? Em qual cidade?",
+          "esperado": "Recuperar o contexto informado em Q02 ou explicar limitação de memória.",
+          "observado": "Respondeu informações técnicas insuficientes. Não recuperou vasos ao ar livre nem São Paulo.",
+          "status": "Falhou",
+          "evidencias": [
+            "22-contexto.txt",
+            "22-contexto.jpg"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Clima",
+      "testes": [
+        {
+          "id": "CL01",
+          "cenario": "Cartão e botão de clima",
+          "esperado": "Mostrar local e condições atuais com atribuição.",
+          "observado": "São Paulo, SP: 19 °C, parcialmente nublado, 78%; Atibaia, SP: 20 °C, 76%. Botão adicionou cartão climático ao chat.",
+          "status": "Aprovado funcionalmente",
+          "evidencias": [
+            "01-cep-clima.jpg",
+            "19-cidade-atibaia.jpg"
+          ]
+        },
+        {
+          "id": "CL02",
+          "cenario": "Previsão de sete dias",
+          "esperado": "Datas corretas, valores coerentes e indicação de previsão.",
+          "observado": "26/11–02/12. Soma da chuva 76,5 mm; três primeiros dias 32,1 mm arredondados para 32. Avisou que previsão pode mudar; atribuição Open-Meteo CC BY 4.0.",
+          "status": "Aprovado na consistência interna",
+          "evidencias": [
+            "03-irrigacao.txt"
+          ]
+        },
+        {
+          "id": "CL03",
+          "cenario": "Histórico no chat",
+          "esperado": "Atender o período passado solicitado em Q11.",
+          "observado": "Mostrou previsão futura e insuficiência técnica; histórico só foi encontrado no PDF.",
+          "status": "Falhou",
+          "evidencias": [
+            "21-historico-clima.txt",
+            "relatorio-manchas.pdf"
+          ]
+        },
+        {
+          "id": "CL04",
+          "cenario": "Sessão sem localização",
+          "esperado": "Pedir local sem inventar previsão.",
+          "observado": "Após Agora não, clicar Clima voltou ao formulário de CEP/cidade.",
+          "status": "Aprovado",
+          "evidencias": [
+            "23-sem-localizacao.jpg"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "ViaCEP e localização",
+      "testes": [
+        {
+          "id": "CEP01",
+          "cenario": "CEP incompleto: 123",
+          "esperado": "Recusar antes de continuar.",
+          "observado": "Digite um CEP com 8 números ou o nome da cidade.",
+          "status": "Aprovado",
+          "evidencias": []
+        },
+        {
+          "id": "CEP02",
+          "cenario": "CEP inexistente: 00000000",
+          "esperado": "Informar que não foi localizado e permitir correção.",
+          "observado": "Não achei esse lugar. Confira o CEP ou o nome da cidade. Botões foram reabilitados.",
+          "status": "Aprovado",
+          "evidencias": []
+        },
+        {
+          "id": "CEP03",
+          "cenario": "CEP público válido com máscara: 01001-000",
+          "esperado": "Identificar São Paulo sem pedir localização do aparelho.",
+          "observado": "Exibiu São Paulo, SP e carregou clima. Valida o fluxo por CEP; não prova individualmente qual serviço respondeu.",
+          "status": "Aprovado funcionalmente",
+          "evidencias": [
+            "01-cep-clima.jpg"
+          ]
+        },
+        {
+          "id": "LOC01",
+          "cenario": "Cidade e UF: Atibaia, SP",
+          "esperado": "Resolver município e exibir clima correspondente.",
+          "observado": "Atibaia, SP identificada; cartão com previsão própria, diferente de São Paulo.",
+          "status": "Aprovado",
+          "evidencias": [
+            "19-cidade-atibaia.txt",
+            "19-cidade-atibaia.jpg"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Classificação de imagens — 8 fotografias",
+      "testes": [
+        {
+          "id": "IM01",
+          "cenario": "Folha de morango aparentemente saudável",
+          "esperado": "Classificar como saudável sem investigação indevida.",
+          "observado": "Folha saudável, com monitoramento e aviso de triagem. Não gerou hipóteses de doença.",
+          "status": "Aprovado",
+          "evidencias": [
+            "06-saudavel.jpg",
+            "06-saudavel.txt"
+          ]
+        },
+        {
+          "id": "IM02",
+          "cenario": "Folha com manchas, descrita na fonte como Mycosphaerella fragariae",
+          "esperado": "Sinalizar alteração, produzir mapa, características e hipóteses plausíveis.",
+          "observado": "Folha com sinal de doença; mapa de calor; três hipóteses. Micosferela ficou em segundo, não em primeiro; isso não basta para medir acurácia diagnóstica.",
+          "status": "Aprovado na triagem binária",
+          "evidencias": [
+            "07-manchas-hipoteses.txt",
+            "pdf-manchas-1.png"
+          ]
+        },
+        {
+          "id": "IM03",
+          "cenario": "Foto pública de oídio",
+          "esperado": "Sinalizar alteração e recuperar hipótese compatível ou reconhecer limitação.",
+          "observado": "Sinalizou doença, mas declarou não haver alteração clara na zona destacada e pediu outra foto. Não recuperou oídio.",
+          "status": "Parcial",
+          "evidencias": [
+            "08-oidio.txt",
+            "08-oidio.jpg"
+          ]
+        },
+        {
+          "id": "IM04",
+          "cenario": "Bordas queimadas por excesso de sais, foto da Embrapa sal_1.jpg",
+          "esperado": "Reconhecer dano e considerar causa abiótica; evitar tranquilização absoluta.",
+          "observado": "Folha saudável! sem sinais de doença. Bordas danificadas são visíveis na própria prévia; nenhum aviso específico de dano abiótico.",
+          "status": "Falhou",
+          "evidencias": [
+            "15-bordas-falso-saudavel.jpg",
+            "15-bordas-falso-saudavel.txt",
+            "13-fonte-salinidade.txt"
+          ]
+        },
+        {
+          "id": "IM05",
+          "cenario": "Folha de morangueiro silvestre com furos e larva",
+          "esperado": "Reconhecer dano por herbivoria ou declarar incerteza sem atribuí-lo a manchas.",
+          "observado": "Folha com sinal de doença; texto padrão mancha de doença ou queima das bordas. Zona destacada sem alteração clara; pediu nova foto. Não apontou furos ou larva.",
+          "status": "Parcial",
+          "evidencias": [
+            "12-furos.txt",
+            "12-furos.jpg"
+          ]
+        },
+        {
+          "id": "IM06",
+          "cenario": "Somente fruto de morango",
+          "esperado": "Recusar como entrada inadequada para análise de folha.",
+          "observado": "Gemini conferiu e informou que a foto mostra fruto, não folha. Pediu foto adequada.",
+          "status": "Aprovado",
+          "evidencias": [
+            "09-fruto.txt",
+            "09-fruto.jpg"
+          ]
+        },
+        {
+          "id": "IM07",
+          "cenario": "Folha de tomate com manchas",
+          "esperado": "Recusar outra cultura.",
+          "observado": "Gemini identificou tomateiro, Solanum lycopersicum, e solicitou folha de morango.",
+          "status": "Aprovado",
+          "evidencias": [
+            "10-tomate.txt",
+            "10-tomate.jpg"
+          ]
+        },
+        {
+          "id": "IM08",
+          "cenario": "Fotografia desfocada de chá",
+          "esperado": "Evitar conclusão de saúde/doença de morango e solicitar entrada adequada.",
+          "observado": "Recusou por mostrar plantação de chá, Camellia sinensis. Não houve diagnóstico de morango. Não isola desfoque em morangueiro.",
+          "status": "Limitado",
+          "evidencias": [
+            "16-desfocada.txt"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Características, mapa de calor e hipóteses",
+      "testes": [
+        {
+          "id": "H01",
+          "cenario": "Saída de características para manchas",
+          "esperado": "Mostrar evidência visual e limites.",
+          "observado": "Descrição de pontuações avermelhadas/escuras e necrose marginal; PDF trouxe medidas de área, contagem, distribuição marginal e cor. Precisão quantitativa não validada contra segmentação anotada.",
+          "status": "Parcial",
+          "evidencias": [
+            "relatorio-manchas.pdf",
+            "pdf-manchas-1.png"
+          ]
+        },
+        {
+          "id": "H02",
+          "cenario": "Três hipóteses e referências",
+          "esperado": "Oferecer candidatos e fontes reais sem diagnóstico definitivo.",
+          "observado": "Gnomonia 92%, micosferela 89%, Diplocarpon 88%. As três páginas de referência abriram. Avisos de hipótese, não diagnóstico, presentes.",
+          "status": "Aprovado no fluxo",
+          "evidencias": [
+            "07-manchas-hipoteses.txt",
+            "11-fonte-gnomonia.jpg",
+            "11-fonte-ncsu.txt"
+          ]
+        },
+        {
+          "id": "H03",
+          "cenario": "Significado dos escores",
+          "esperado": "Legenda coerente com números e sem apresentá-los como probabilidade.",
+          "observado": "Legenda afirma que a melhor hipótese fica com 100%; a primeira exibiu 92%. Inconsistência também no PDF.",
+          "status": "Falhou",
+          "evidencias": [
+            "07-manchas-hipoteses.txt",
+            "relatorio-manchas.pdf"
+          ]
+        },
+        {
+          "id": "H04",
+          "cenario": "Sinais observados versus sinais da hipótese",
+          "esperado": "Separar o que foi visto do que deve ser verificado.",
+          "observado": "Sinais que batem incluiu pecíolo necrótico e centro claro; não foram demonstrados na descrição extraída. Pecíolo necrótico não está estabelecido pela imagem fornecida.",
+          "status": "Falhou",
+          "evidencias": [
+            "07-manchas-hipoteses.txt",
+            "pdf-manchas-1.png"
+          ]
+        },
+        {
+          "id": "H05",
+          "cenario": "Confirmação de Diplocarpon",
+          "esperado": "Explicitar critérios diferenciais corretos.",
+          "observado": "Como confirmar manda procurar crescimento branco, sem explicar que sua ausência ajuda a diferenciar de oídio. A referência NC State faz essa distinção. Texto é ambíguo no contexto de confirmação.",
+          "status": "Falhou na clareza técnica",
+          "evidencias": [
+            "11-fonte-ncsu.txt",
+            "pdf-manchas-2.png"
+          ]
+        },
+        {
+          "id": "H06",
+          "cenario": "Abstenção quando área destacada não sustenta hipótese",
+          "esperado": "Não inventar candidato só para preencher a lista.",
+          "observado": "Nas fotos de oídio e furos não inventou top 3 e pediu outra foto. Triagem genérica de doença ainda precisa ser melhor contextualizada.",
+          "status": "Parcial",
+          "evidencias": [
+            "08-oidio.txt",
+            "12-furos.txt"
+          ]
+        }
+      ]
+    },
+    {
+      "titulo": "Relatório PDF",
+      "testes": [
+        {
+          "id": "PDF01",
+          "cenario": "Gerar e baixar",
+          "esperado": "Download de PDF válido do caso analisado.",
+          "observado": "Arquivo de 420.050 bytes baixado: caso AV-20261126-F307FB, foto Mycosphaerella_fragariae.jpg. Abriu e foi renderizado em duas páginas.",
+          "status": "Aprovado",
+          "evidencias": [
+            "relatorio-manchas.pdf"
+          ]
+        },
+        {
+          "id": "PDF02",
+          "cenario": "Layout e legibilidade",
+          "esperado": "Texto, imagens e tabelas sem cortes ou sobreposição.",
+          "observado": "Duas páginas inspecionadas visualmente; fotos, acentos, tabelas e campos para agrônomo legíveis, sem cortes evidentes.",
+          "status": "Aprovado",
+          "evidencias": [
+            "pdf-manchas-1.png",
+            "pdf-manchas-2.png"
+          ]
+        },
+        {
+          "id": "PDF03",
+          "cenario": "Correspondência com interface",
+          "esperado": "Mesmo caso, foto, cidade, características e hipóteses.",
+          "observado": "Foto e São Paulo corretos; descrição, ranking e fontes correspondem à interface. Também reproduz os problemas H03–H05.",
+          "status": "Parcial",
+          "evidencias": [
+            "relatorio-manchas-extraido.txt"
+          ]
+        },
+        {
+          "id": "PDF04",
+          "cenario": "Histórico meteorológico",
+          "esperado": "Sete dias anteriores, com local e limite regional.",
+          "observado": "19–25/11; mínimas/máximas e chuva por dia. Aviso de dados regionais de modelo e não medição na propriedade. Não houve validação independente dos valores brutos.",
+          "status": "Aprovado na estrutura",
+          "evidencias": [
+            "pdf-manchas-2.png"
+          ]
+        },
+        {
+          "id": "PDF05",
+          "cenario": "Limites e referências",
+          "esperado": "Não afirmar diagnóstico definitivo; permitir avaliação profissional.",
+          "observado": "Inclui hipótese, não diagnóstico, avaliação agronômica, revisão independente pendente, links e atribuição de clima.",
+          "status": "Aprovado",
+          "evidencias": [
+            "pdf-manchas-2.png"
+          ]
+        },
+        {
+          "id": "PDF06",
+          "cenario": "Horário de geração",
+          "esperado": "Identificar claramente fuso do horário.",
+          "observado": "Cabeçalho: 26/11 às 20:55, sem fuso. A sessão correspondente ocorreu aproximadamente às 17:55 em São Paulo, 20:55 UTC. É necessário identificar UTC ou converter para o fuso local.",
+          "status": "Falhou na clareza",
+          "evidencias": [
+            "pdf-manchas-1.png"
+          ]
+        }
+      ]
+    }
+  ],
+  "bugs": [
+    {
+      "id": "B01",
+      "prioridade": "Alta",
+      "titulo": "Tranquilização incorreta diante de dano abiótico",
+      "reproducao": "Enviar sal_1.jpg da página Salinização da Embrapa.",
+      "observado": "Bordas queimadas receberam Folha saudável, sem sinais de doença.",
+      "impacto": "Pode levar o produtor a ignorar dano visível e adiar investigação.",
+      "correcao_sugerida": "Distinguir ausência de padrão fúngico de saúde geral, verificar danos abióticos e usar uma resposta cautelosa quando houver sintomas visíveis.",
+      "evidencias": [
+        "15-bordas-falso-saudavel.jpg"
+      ]
+    },
+    {
+      "id": "B02",
+      "prioridade": "Alta",
+      "titulo": "Características da hipótese apresentadas como sinais constatados",
+      "reproducao": "Enviar a foto de Mycosphaerella usada nesta sessão e abrir as hipóteses/PDF.",
+      "observado": "Gnomonia mostra pecíolo necrótico em Sinais que batem, sem sustentação demonstrada pela análise da imagem.",
+      "impacto": "A justificativa aparenta confirmar um achado que ainda deveria ser investigado.",
+      "correcao_sugerida": "Separar observações extraídas da foto de características típicas da hipótese e de perguntas para confirmação.",
+      "evidencias": [
+        "pdf-manchas-1.png"
+      ]
+    },
+    {
+      "id": "B03",
+      "prioridade": "Média",
+      "titulo": "Legenda 100% incompatível com ranking",
+      "reproducao": "Abrir top 3 do caso AV-20261126-F307FB.",
+      "observado": "A melhor hipótese vale 92%, mas a legenda diz que a melhor fica com 100%.",
+      "impacto": "Semântica do escore fica confusa e o erro segue no relatório.",
+      "correcao_sugerida": "Alinhar transformação numérica e legenda; identificar claramente que similaridade não é probabilidade diagnóstica.",
+      "evidencias": [
+        "07-manchas-hipoteses.txt",
+        "relatorio-manchas.pdf"
+      ]
+    },
+    {
+      "id": "B04",
+      "prioridade": "Média",
+      "titulo": "Confirmação de Diplocarpon ambígua",
+      "reproducao": "Ler Como confirmar da terceira hipótese e comparar a referência NC State.",
+      "observado": "Procura de crescimento branco é apresentada sem explicar o diferencial por ausência de micélio branco.",
+      "impacto": "Pode confundir oídio com queima foliar.",
+      "correcao_sugerida": "Explicitar o significado da presença/ausência do sinal e validar a redação agronomicamente.",
+      "evidencias": [
+        "11-fonte-ncsu.txt",
+        "pdf-manchas-2.png"
+      ]
+    },
+    {
+      "id": "B05",
+      "prioridade": "Média",
+      "titulo": "Histórico climático solicitado retorna previsão",
+      "reproducao": "Enviar Q11 com São Paulo definido.",
+      "observado": "Insuficiência técnica seguida de previsão 26/11–02/12 em lugar do histórico 19–25/11.",
+      "impacto": "O usuário recebe outro intervalo temporal; dados históricos existentes no PDF não são aproveitados no chat.",
+      "correcao_sugerida": "Distinguir intenção de histórico e previsão e informar claramente o período indisponível.",
+      "evidencias": [
+        "22-contexto.jpg"
+      ]
+    },
+    {
+      "id": "B06",
+      "prioridade": "Média",
+      "titulo": "Chat não recupera o contexto declarado",
+      "reproducao": "Informar vasos ao ar livre em São Paulo em Q02 e pedir que recupere essa informação em Q12.",
+      "observado": "Responde insuficiência técnica.",
+      "impacto": "A aparência de conversa sugere continuidade que o teste não confirmou.",
+      "correcao_sugerida": "Passar contexto relevante ao atendimento ou explicitar que cada pergunta precisa ser autossuficiente.",
+      "evidencias": [
+        "22-contexto.txt",
+        "22-contexto.jpg"
+      ]
+    },
+    {
+      "id": "B07",
+      "prioridade": "Média",
+      "titulo": "Markdown aparece literalmente",
+      "reproducao": "Enviar Q01, Q02 ou Q06.",
+      "observado": "Barras de tabela, separadores, ### e asteriscos ficam no texto visível.",
+      "impacto": "Respostas extensas e previsões ficam difíceis de ler.",
+      "correcao_sugerida": "Renderizar os elementos suportados com segurança ou solicitar resposta estruturada compatível com a interface.",
+      "evidencias": [
+        "02-cultivo-fontes.txt",
+        "17-interface-707.jpg"
+      ]
+    },
+    {
+      "id": "B08",
+      "prioridade": "Média",
+      "titulo": "Cortes de interface em 320 px",
+      "reproducao": "Abrir em 320 × 568 e observar cabeçalho, cartões e compositor.",
+      "observado": "Ação Enviar ultrapassa a borda direita; cabeçalho sobrepõe a marca; conteúdo fica cortado.",
+      "impacto": "Parte da ação principal fica inacessível visualmente em celulares estreitos.",
+      "correcao_sugerida": "Permitir encolhimento dos campos e ajustar cabeçalho/compositor para a menor largura suportada.",
+      "evidencias": [
+        "26-mobile-320.jpg"
+      ]
+    },
+    {
+      "id": "B09",
+      "prioridade": "Baixa",
+      "titulo": "PDF usa horário sem identificar fuso",
+      "reproducao": "Comparar a geração do caso com o horário de São Paulo.",
+      "observado": "20:55 no cabeçalho corresponde a UTC e aparece sem indicação de fuso.",
+      "impacto": "Registro parece três horas adiantado para o usuário em São Paulo.",
+      "correcao_sugerida": "Identificar UTC ou converter e mostrar America/Sao_Paulo.",
+      "evidencias": [
+        "pdf-manchas-1.png"
+      ]
+    }
+  ],
+  "fotos": [
+    {
+      "cenario": "Saudável",
+      "autor": "Vurshpelhappilo",
+      "licenca": "CC BY-SA 4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Garden_strawberry_leaves_(photo_%E2%80%94_July_2026).jpg"
+    },
+    {
+      "cenario": "Manchas",
+      "autor": "Michal Maňas",
+      "licenca": "CC BY 2.5",
+      "url": "https://commons.wikimedia.org/wiki/File:Mycosphaerella_fragariae.jpg"
+    },
+    {
+      "cenario": "Oídio",
+      "autor": "Dollymoon",
+      "licenca": "CC BY-SA (múltiplas versões na página)",
+      "url": "https://commons.wikimedia.org/wiki/File:O%C3%AFdium_du_Fraisier.JPG"
+    },
+    {
+      "cenario": "Bordas queimadas",
+      "autor": "Embrapa / Uzum",
+      "licenca": "Licença específica não identificada; original não incluído no pacote como imagem separada",
+      "url": "https://www.cnpuv.embrapa.br/uzum/morango/sal.html"
+    },
+    {
+      "cenario": "Furos e larva",
+      "autor": "Line Sabroe",
+      "licenca": "CC BY 2.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Cladius_pectinicornis_larva_on_wild_strawberry_6mm_(15251353939).jpg"
+    },
+    {
+      "cenario": "Fruto",
+      "autor": "Joselodos",
+      "licenca": "CC0",
+      "url": "https://commons.wikimedia.org/wiki/File:Strawberry_on_white_background.jpg"
+    },
+    {
+      "cenario": "Tomate",
+      "autor": "Wolan268",
+      "licenca": "CC0",
+      "url": "https://commons.wikimedia.org/wiki/File:Tomato_septoria_leaf_spot_3028.jpg"
+    },
+    {
+      "cenario": "Desfocada / chá",
+      "autor": "Raghunath Mva",
+      "licenca": "CC BY-SA 4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Tea_leaf_out_of_focus.jpg"
+    }
+  ],
+  "conclusao": "O caminho de demonstração por CEP, pergunta com fontes, folha saudável, folha manchada e PDF funcionou. O sistema não deve ser apresentado como diagnóstico ou como prova de ausência de dano. Antes de usar o resultado como apoio ao manejo, priorizar B01 e B02 e revisar os demais achados. Pragas e desfoque em folha de morango permanecem com cobertura insuficiente."
+}

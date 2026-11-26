@@ -1,0 +1,86 @@
+PAGINA 1
+Relatório para o agrônomo
+Gerado em 26/11/2026 às 20:55 · Caso nº AV-20261126-F307FB
+Produtor
+não informado
+Local
+São Paulo, SP
+Foto
+Mycosphaerella_fragariae.jpg
+1. Resultado da triagem por imagem
+Folha com sinal de doença (rede neural v4.1 com regra v4.3, confiança 100%). 9 de 9 pedaços da folha com
+sinal de doença.
+Foto com os pedaços avaliados (vermelho = sinal de doença)
+Mapa de calor: onde a rede olhou (moldura = pedaço que decidiu)
+2. O que foi medido na área quente do mapa de calor
+Várias pontuações pequenas avermelhadas e castanho-escuras, quase necróticas, com centro mais escuro.
+Lesões concentradas nas bordas da folha, com aspecto queimado (necrose marginal).
+ Medida
+Valor
+Área quente do pedaço
+10%
+Lesões na área quente
+4
+Parte da folha afetada
+0.3%
+Lesões na borda da folha
+65%
+Cor principal das lesões
+avermelhado
+3. Hipóteses para investigar (top 3)
+Ranking na base de doenças em texto, pela frase acima. A semelhança é relativa à hipótese que mais combinou (100%) e não é a chance
+de ser essa doença.
+1. Mancha de gnomonia (Gnomonia comari / Zytia fragariae) · semelhança 92%
+Sinais que batem: centro claro, pecíolo necrótico
+Como confirmar: Examinar pecíolos e lesões maduras; registrar distribuição e evolução.
+Limite: Há sobreposição com outras manchas foliares; identificação do fungo exige confirmação especializada.
+Fonte: https://www.cnpuv.embrapa.br/uzum/morango/gnomonia.html
+
+
+PAGINA 2
+2. Mancha de micosferela (Mycosphaerella fragariae) · semelhança 89%
+Sinais que batem: centro branco, borda escura
+Como confirmar: Comparar manchas jovens e antigas nas duas faces; registrar cultivar e progressão.
+Limite: A aparência da folha não confirma o agente causal.
+Fonte: https://www.cnpuv.embrapa.br/uzum/morango/micosferela.html
+3. Queima foliar por Diplocarpon (leaf scorch) (Diplocarpon earlianum (nomenclatura da NC State)) ·
+semelhança 88%
+Sinais que batem: centros púrpuras, estruturas escuras, aspecto queimado
+Como confirmar: Examinar as duas faces e procurar crescimento branco; identificação pode requerer estruturas
+do fungo.
+Limite: A relevância econômica descrita é contextual aos sistemas da Carolina do Norte; não generalizar para o
+Brasil.
+Fonte: https://content.ces.ncsu.edu/leaf-scorch-of-strawberry
+4. Clima dos últimos 7 dias (Open-Meteo, regional)
+19/11
+20/11
+21/11
+22/11
+23/11
+24/11
+25/11
+Mín/máx (°C)
+20/31
+21/34
+20/31
+21/32
+20/29
+20/31
+21/27
+Chuva (mm)
+1,1
+4,9
+11,4
+8,8
+28,3
+8,9
+13,3
+Dados regionais de modelo para a cidade informada, não medição na propriedade.
+5. Para o agrônomo preencher
+Doença / problema confirmado:
+Como foi confirmado (visual, lupa, laboratório):
+Recomendação:
+Nome e registro (CREA):
+Aviso: Hipóteses para investigar, não diagnóstico: a aparência da folha não confirma o agente causal. Revisão agronômica independente
+da base ainda pendente. Triagem automática por imagem; não substitui a avaliação de um agrônomo.
+Licenças: rede v4.1 e base de doenças só para uso acadêmico/não comercial. Dados do tempo: Open-Meteo.com (CC BY 4.0).

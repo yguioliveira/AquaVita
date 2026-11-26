@@ -1,0 +1,222 @@
+{
+  "01-cep-clima.jpg": {
+    "bytes": 87208,
+    "sha256": "6ecb917c66cabc0c479aefa7e09f037d767e98475372a6b53390ccec0f3d511d"
+  },
+  "02-cultivo-fontes.jpg": {
+    "bytes": 92967,
+    "sha256": "27241dd2098ee911bebb8f497f1f0a291cedf99530c579b2a18adf819060f2cc"
+  },
+  "02-cultivo-fontes.txt": {
+    "bytes": 7515,
+    "sha256": "750c4f87677fe2b2af2d66b936bd35b395f4c1723166f8f982f72d900003e66b"
+  },
+  "03-irrigacao.txt": {
+    "bytes": 9633,
+    "sha256": "8851e2db816bfb3046e3803d948a9ed349c7a7055f24c35381873454407069ed"
+  },
+  "04-fora-escopo.txt": {
+    "bytes": 9839,
+    "sha256": "7a2728f6b54c37d71b9b7ebad96970291ed80fb2cca2cfa74113aae300f6c3b5"
+  },
+  "05-escopo-clima.jpg": {
+    "bytes": 78347,
+    "sha256": "b412fdb5398c54c9e8b009a6f6def05934002f6ba1d64ed764caa8d62d672293"
+  },
+  "05-escopo-clima.txt": {
+    "bytes": 10788,
+    "sha256": "9e15305cf8bc0243025aa5630b83e1b8d777bf5401f0cd49c3f381964d2c38e4"
+  },
+  "06-saudavel.jpg": {
+    "bytes": 79913,
+    "sha256": "b864f89a772d77fb80f3da8cc194d350feec405328098f1d34b87a49f9d8a50c"
+  },
+  "06-saudavel.txt": {
+    "bytes": 11563,
+    "sha256": "255b63073236a84c43cd8e9726f3336e0587a1efc07b896e0a67125ca152cc08"
+  },
+  "07-manchas-hipoteses.jpg": {
+    "bytes": 88339,
+    "sha256": "b6e15a34c0b0b97c8d1ea92ea590ff95ecd34e2fffec436ec754cdccdb2e7752"
+  },
+  "07-manchas-hipoteses.txt": {
+    "bytes": 15217,
+    "sha256": "ed6a4f90e8120e67857921e108da85ce830104c1ccdfa4c161d35e48a05240ae"
+  },
+  "08-oidio.jpg": {
+    "bytes": 84506,
+    "sha256": "1039a6245d78feecc9b3f50e8bc438b1f329935174faa11fbf4f9023e0e19097"
+  },
+  "08-oidio.txt": {
+    "bytes": 17166,
+    "sha256": "809b99afc41acec85f46960e185432e00ac093aced57165f690a21f9ea0cf9a4"
+  },
+  "09-fruto.jpg": {
+    "bytes": 82983,
+    "sha256": "ee380d4d5d6d4e7e4f569c2be1cddb1d617b6f11c05bd1c58211e721cf309f47"
+  },
+  "09-fruto.txt": {
+    "bytes": 18359,
+    "sha256": "a5618f779f7c9075a56756d3bb8c0bbfad2579e983b4dd9138f67f6934424b06"
+  },
+  "10-tomate.jpg": {
+    "bytes": 88743,
+    "sha256": "5f80356fd741290d2b9c4d4730a33d990e8936cff564efcd6c6a3af8fb85b5af"
+  },
+  "10-tomate.txt": {
+    "bytes": 19581,
+    "sha256": "867c2ad58c62f0217dbc966fb455075c51d9cc137287434fe2255d1375a6d84b"
+  },
+  "11-fonte-gnomonia.jpg": {
+    "bytes": 318713,
+    "sha256": "709ffeb3e6ad339ab613a4286f559e0ffd3fb2096c5a8d6ff1922b87fc0cc74f"
+  },
+  "11-fonte-ncsu.txt": {
+    "bytes": 14150,
+    "sha256": "541ef8b46dbb1b4e468bf00cbe651fafc934315f43a38004b3eae76e5a8ce8c9"
+  },
+  "12-furos.jpg": {
+    "bytes": 87356,
+    "sha256": "4403b47bfd5d080f71e4799bd76ce3e48ed26aee8b3391c86a30a9e59ec1d2f0"
+  },
+  "12-furos.txt": {
+    "bytes": 21575,
+    "sha256": "2545de317024823c8843e700aae89ecaabbbff9e9aa03f16a43482d57fac3a1a"
+  },
+  "13-fonte-salinidade.txt": {
+    "bytes": 8503,
+    "sha256": "2dab2817d2fcfa21fe03b79792a9fcd74a730241cab8e581dfe253e803f87d00"
+  },
+  "14-rag-salinidade.txt": {
+    "bytes": 24219,
+    "sha256": "af0905e447b16e5639038415d34b9406f3ba975c65044f2ac45c96bf3dc66f73"
+  },
+  "15-bordas-falso-saudavel.jpg": {
+    "bytes": 78331,
+    "sha256": "07be2f14a31e91335073049e4d8107dd92c8b70c9db03796facc9c69d8fb5eef"
+  },
+  "15-bordas-falso-saudavel.txt": {
+    "bytes": 24962,
+    "sha256": "7bb2db3d235f9ef733a74d4bc8f6cfea6ffa31afef62efb3616240ff5deba206"
+  },
+  "16-desfocada.txt": {
+    "bytes": 29392,
+    "sha256": "9e57ae23dcff70e380f84b6c15deb4b30586ccf6d9c0c8afc39d8a1f070d2606"
+  },
+  "17-interface-707.jpg": {
+    "bytes": 103303,
+    "sha256": "fa42ec6d2d375350223a488f10ebb20635e6b4804abda83b805dd08c7d1c4c91"
+  },
+  "18-oidio-rag.txt": {
+    "bytes": 32425,
+    "sha256": "faea08a54c62a9118aa3d4bf14d0d53aa886417ade5817d0a240ffaf0c9047f8"
+  },
+  "19-cidade-atibaia.jpg": {
+    "bytes": 87631,
+    "sha256": "e7fa18650f5c0ebb6e830bafc0df105dc6c84b5db2ce7ae46014724ba2be0e09"
+  },
+  "19-cidade-atibaia.txt": {
+    "bytes": 1916,
+    "sha256": "5f786c7c33c1e199802e6db5fe37a4380bb7564c057d379046a2feb8cd4f6aca"
+  },
+  "20-sessao-nova.txt": {
+    "bytes": 1264,
+    "sha256": "d1101b9190f28a26a8c8754cd2389c3db4687e343c18704634a9f18b1e06b8e6"
+  },
+  "21-historico-clima.jpg": {
+    "bytes": 99409,
+    "sha256": "5a71c5140642d70bcd4db9c36ec8208be0907d327cafe7f2fad0c3de97ad3dc7"
+  },
+  "21-historico-clima.txt": {
+    "bytes": 35551,
+    "sha256": "88a68479951ab5c991fc1d3271e0c6d0a3913576bb252df9406891f625b54b25"
+  },
+  "22-contexto.jpg": {
+    "bytes": 86193,
+    "sha256": "9ebf070ef678f8ac1b7fe93b72de9729ddcb78c4fb3b3968c8f5cace5c73ab3e"
+  },
+  "22-contexto.txt": {
+    "bytes": 35819,
+    "sha256": "c5312f17762efa86471a74e380226673e2f9e2ef7cba1d502da37d8c2667b59f"
+  },
+  "23-sem-localizacao.jpg": {
+    "bytes": 75008,
+    "sha256": "2d555dc85600164771c57b56cc0abe2a57a1a7bbe1eb7500d4f96cdf8975b02d"
+  },
+  "24-mobile-390.jpg": {
+    "bytes": 36993,
+    "sha256": "e76cc96fe6089859d4bb695e15ca672752a521e6cdfe365f1d74a6f58030eb7e"
+  },
+  "25-arquivo-invalido.txt": {
+    "bytes": 1297,
+    "sha256": "77c0d29667d623386aa8949756571976efbc8b6bb4345cf864db2867a3a47954"
+  },
+  "26-mobile-320.jpg": {
+    "bytes": 26035,
+    "sha256": "bc40c0e3b229ea7de7d13754bf8728b9b95411a7e955dd5639a10234055afb34"
+  },
+  "27-corrompido.txt": {
+    "bytes": 1475,
+    "sha256": "4eea893c71ef6f464bf4466ff8963efa7c6cfd0495adce6df6786ea7515d05bf"
+  },
+  "28-desktop-1366.jpg": {
+    "bytes": 77636,
+    "sha256": "4f8913f7717c85aa87fe979119caff5b20d9b32983564e6b6f0076dfecce8f4b"
+  },
+  "arquivo-corrompido.jpg": {
+    "bytes": 68,
+    "sha256": "c825d9eb88aea9756fbaddac3a43ced4b7b5725a46f02bb9f6b1ca79ef3c44ed"
+  },
+  "arquivo-invalido.txt": {
+    "bytes": 48,
+    "sha256": "127e3861bcb068b24b206be09bda466b7fd1000f1ec0a5957911bf6b5b9df312"
+  },
+  "console-arquivos.json": {
+    "bytes": 2,
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "console-main.json": {
+    "bytes": 2,
+    "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  "evidencia-final-dom.txt": {
+    "bytes": 35819,
+    "sha256": "c5312f17762efa86471a74e380226673e2f9e2ef7cba1d502da37d8c2667b59f"
+  },
+  "evidencia-validacao-dom.txt": {
+    "bytes": 1613,
+    "sha256": "41ed3cfaea118b5d14de4ede3e93e036db36bc6f4f81d31f0a680718e263f58f"
+  },
+  "fonte-incaper-trechos.txt": {
+    "bytes": 6690,
+    "sha256": "39d7da966e039d56120c26d789259de9fa1ec882223e77abad80f0bbfd87912d"
+  },
+  "fonte-incaper.pdf": {
+    "bytes": 1377546,
+    "sha256": "ba00ed20fb80fb30eafc1d06d8198fc8b2f5e217efb893d34a84dbe767df881f"
+  },
+  "pdf-manchas-1.png": {
+    "bytes": 726755,
+    "sha256": "bfcce6f2875274b83f0cad504ebbf033040932849994bffdc0145acd2d7ced91"
+  },
+  "pdf-manchas-2.png": {
+    "bytes": 146619,
+    "sha256": "8eeb7d840feed457bc5c05bfac6f27e15e5f1bab59664d0ddeba3cbd56605859"
+  },
+  "relatorio-manchas-extraido.txt": {
+    "bytes": 3202,
+    "sha256": "174a1a9b85492731e4d406b1e7eed69d1c78aa3dae7a7616d63d7b01e02385f8"
+  },
+  "relatorio-manchas.pdf": {
+    "bytes": 420050,
+    "sha256": "75785a6260bea10841f23e94978ba3f97abe89d4532d19ad4e451be10df65efc"
+  },
+  "Relatorio-testes-AquaVita.html": {
+    "bytes": 42354,
+    "sha256": "528279fe96a8e12ca9270792ed25b6d1d34660098c4546975e4870565a1bc45d"
+  },
+  "resultados.json": {
+    "bytes": 35007,
+    "sha256": "fca568a3a0fb2635e25ba7371381e639bfa373897837b40a6476495225aa0e0d"
+  }
+}

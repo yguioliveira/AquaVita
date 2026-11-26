@@ -1,0 +1,78 @@
+- heading "AquaVi t a" [level=1]:
+  - text: AquaVi
+  - text: t
+  - text: a
+- navigation:
+  - button "🌦️ Clima"
+  - generic: 🌱 Cultivo
+- heading "Pergunte ou mande a foto de uma folha." [level=2]
+- paragraph: Com uma foto, eu vejo se a folha está saudável. Com uma pergunta, respondo com base nas publicações técnicas sobre morango.
+- button "📷 Enviar foto de uma folha Tire de perto, com boa luz e a folha inteira aparecendo. Pode arrastar a foto para cá.":
+  - generic: 📷
+  - generic: Enviar foto de uma folha
+  - text: Tire de perto, com boa luz e a folha inteira aparecendo. Pode arrastar a foto para cá.
+- generic: ou escolha uma dúvida
+- button "Vasos 🪴Onde devo colocar meus morangos em vaso?":
+  - generic: Vasos
+  - text: 🪴Onde devo colocar meus morangos em vaso?
+- button "Doenças 🍂Como evitar doenças nas folhas do morango?":
+  - generic: Doenças
+  - text: 🍂Como evitar doenças nas folhas do morango?
+- img "sua foto"
+- generic: 📷 Mycosphaerella_fragariae.jpg
+- generic: 📷 análise da folha
+- generic: 🔥 hipóteses pelo mapa de calor
+- img "sua foto"
+- generic: sua foto
+- generic: 🍂 Folha com sinal de doença
+- paragraph: Encontrei um sinal de problema nesta folha. Pelo mapa de calor, separei 3 hipóteses para investigar com um agrônomo (não é diagnóstico).
+- generic "🔍 Onde a rede viu o problema"
+- 'figure "Mapa de calor: vermelho e amarelo = onde a rede prestou mais atenção (moldura branca = pedaço que decidiu)."':
+  - img "mapa de calor na foto"
+  - generic: "Mapa de calor: vermelho e amarelo = onde a rede prestou mais atenção (moldura branca = pedaço que decidiu)."
+- figure "O pedaço da moldura, ampliado.":
+  - img "pedaço ampliado com o mapa de calor"
+  - generic: O pedaço da moldura, ampliado.
+- generic: O mapa mostra onde a rede olhou, não o contorno exato da doença.
+- heading "🔥 Hipóteses pelo mapa de calor (top 3)" [level=5]
+- paragraph: "O que a rede viu na área quente: Várias pontuações pequenas avermelhadas e castanho-escuras, quase necróticas, com centro mais escuro. Lesões concentradas nas bordas da folha, com aspecto queimado (necrose marginal)."
+- list:
+  - generic: Mancha de micosferela (Mycosphaerella fragariae)
+  - generic: semelhança
+  - generic: 100%
+  - generic: "✔️ Sinais que batem: centro branco, borda escura"
+  - generic: "🔎 Como confirmar: Comparar manchas jovens e antigas nas duas faces; registrar cultivar e progressão."
+  - link "Fonte ↗":
+    - /url: https://www.cnpuv.embrapa.br/uzum/morango/micosferela.html
+  - generic: Queima foliar por Diplocarpon (leaf scorch) (Diplocarpon earlianum (nomenclatura da NC State))
+  - generic: semelhança
+  - generic: 92%
+  - generic: "✔️ Sinais que batem: centros púrpuras, estruturas escuras, aspecto queimado"
+  - generic: "🔎 Como confirmar: Examinar as duas faces e procurar crescimento branco; identificação pode requerer estruturas do fungo."
+  - link "Fonte ↗":
+    - /url: https://content.ces.ncsu.edu/leaf-scorch-of-strawberry
+  - generic: Mancha de gnomonia (Gnomonia comari / Zytia fragariae)
+  - generic: semelhança
+  - generic: 85%
+  - generic: "✔️ Sinais que batem: centro claro, pecíolo necrótico"
+  - generic: "🔎 Como confirmar: Examinar pecíolos e lesões maduras; registrar distribuição e evolução."
+  - link "Fonte ↗":
+    - /url: https://www.cnpuv.embrapa.br/uzum/morango/gnomonia.html
+- paragraph: "Semelhança com a hipótese que mais combinou (ela fica com 100%). Não é a chance de ser essa doença. Busca: por palavras."
+- generic: "⚠️ Hipóteses para investigar, não diagnóstico: a aparência da folha não confirma o agente causal. Revisão agronômica independente da base ainda pendente."
+- link "📄 Baixar relatório para o agrônomo":
+  - /url: /relatorio/AV-20261126-F4A8FA
+- heading "O que fazer agora" [level=5]
+- list:
+  - listitem: Separe a planta das outras, se possível.
+  - listitem: Retire as folhas com manchas e jogue fora, longe do canteiro.
+  - listitem: Regue no substrato, sem molhar as folhas.
+  - listitem: Mostre a planta a um agrônomo para saber qual é o problema.
+- generic: ⚠️ Triagem automática por imagem. Não substitui a avaliação de um agrônomo.
+- button "📷" [active]
+- textbox "Escreva sua dúvida ou envie a foto 📷"
+- button "Enviar 🍓"
+- complementary:
+  - heading "Fontes" [level=3]
+  - paragraph: As publicações usadas nas respostas aparecem aqui, presas com fita. 📎
+- generic: Não substitui um agrônomo · chat de dúvidas desligado (falta a chave do Gemini)

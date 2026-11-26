@@ -1,0 +1,50 @@
+- heading "AquaVi t a" [level=1]:
+  - text: AquaVi
+  - text: t
+  - text: a
+- navigation:
+  - button "⛅ 20° · Atibaia"
+  - generic: 🌱 Cultivo
+- heading "Pergunte ou mande a foto de uma folha." [level=2]
+- paragraph: Com uma foto, eu vejo se a folha está saudável. Com uma pergunta, respondo com base nas publicações técnicas sobre morango.
+- button "📷 Enviar foto de uma folha Tire de perto, com boa luz e a folha inteira aparecendo. Pode arrastar a foto para cá.":
+  - generic: 📷
+  - generic: Enviar foto de uma folha
+  - text: Tire de perto, com boa luz e a folha inteira aparecendo. Pode arrastar a foto para cá.
+- generic: ou escolha uma dúvida
+- button "Vasos 🪴Onde devo colocar meus morangos em vaso?":
+  - generic: Vasos
+  - text: 🪴Onde devo colocar meus morangos em vaso?
+- button "Doenças 🍂Como evitar doenças nas folhas do morango?":
+  - generic: Doenças
+  - text: 🍂Como evitar doenças nas folhas do morango?
+- generic: 🌦️ clima da sua região
+- generic: ⛅
+- text: 20°C
+- generic: Atibaia, SP · parcialmente nublado · umidade 76%
+- generic: hoje
+- generic: 🌧️
+- text: 17° / 23°
+- text: 🌧️ 3 mm
+- generic: sex
+- generic: 🌧️
+- text: 16° / 23°
+- text: 🌧️ 2 mm
+- generic: sáb
+- generic: ⛈️
+- text: 17° / 24°
+- text: 🌧️ 55 mm
+- list:
+  - generic: Chuva prevista
+  - text: "Cerca de 60 mm nos próximos 3 dias. Folha e fruto molhados favorecem fungos como o mofo-cinzento: proteja do respingo e deixe o ar circular."
+- text: "Dados do tempo:"
+- link "Open-Meteo.com":
+  - /url: https://open-meteo.com/
+- text: (CC BY 4.0)
+- button "📷"
+- textbox "Escreva sua dúvida ou envie a foto 📷"
+- button "Enviar 🍓"
+- complementary:
+  - heading "Fontes" [level=3]
+  - paragraph: As publicações usadas nas respostas aparecem aqui, presas com fita. 📎
+- generic: Triagem e orientação automáticas · não substituem um agrônomo

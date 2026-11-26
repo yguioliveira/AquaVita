@@ -1,0 +1,35 @@
+{
+  "saude": {
+    "cultivo_ligado": false,
+    "cultivo_motivo": "sem_chave",
+    "hipoteses_ligadas": true,
+    "hipoteses_motivo": null,
+    "modelo_arquivo": "folha_boa_ruim_v4.1.keras",
+    "modelo_versao": "v4.1",
+    "ok": true,
+    "regra": "v4.3",
+    "segunda_opiniao_ligada": false,
+    "segunda_opiniao_motivo": "sem_chave"
+  },
+  "fotos": [
+    {
+      "classe": "folha_ruim",
+      "titulo": "Folha com sinal de doença",
+      "decidiu": "rede v4.3",
+      "relatorio": "/relatorio/AV-20261126-02641F",
+      "foto_publica": "Mycosphaerella_fragariae.jpg",
+      "hipoteses": 3,
+      "pdf_bytes": 419461
+    },
+    {
+      "classe": "folha_boa",
+      "titulo": "Folha saudável!",
+      "decidiu": "rede v4.3",
+      "relatorio": null,
+      "foto_publica": "sal_1.jpg",
+      "hipoteses": 0
+    }
+  ],
+  "gemini": "NAO_EXECUTADO_SEM_CREDENCIAL",
+  "contexto": "Validacao local; fotos publicas da auditoria anterior; sem cidade, sem chamadas externas."
+}

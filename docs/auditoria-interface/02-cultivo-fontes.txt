@@ -1,0 +1,154 @@
+- heading "AquaVi t a" [level=1]:
+  - text: AquaVi
+  - text: t
+  - text: a
+- navigation:
+  - button "⛅ 19° · São Paulo"
+  - generic: 🌱 Cultivo
+- heading "Pergunte ou mande a foto de uma folha." [level=2]
+- paragraph: Com uma foto, eu vejo se a folha está saudável. Com uma pergunta, respondo com base nas publicações técnicas sobre morango.
+- button "📷 Enviar foto de uma folha Tire de perto, com boa luz e a folha inteira aparecendo. Pode arrastar a foto para cá.":
+  - generic: 📷
+  - generic: Enviar foto de uma folha
+  - text: Tire de perto, com boa luz e a folha inteira aparecendo. Pode arrastar a foto para cá.
+- generic: ou escolha uma dúvida
+- button "Vasos 🪴Onde devo colocar meus morangos em vaso?":
+  - generic: Vasos
+  - text: 🪴Onde devo colocar meus morangos em vaso?
+- button "Doenças 🍂Como evitar doenças nas folhas do morango?":
+  - generic: Doenças
+  - text: 🍂Como evitar doenças nas folhas do morango?
+- generic: 🌦️ clima da sua região
+- generic: ⛅
+- text: 19°C
+- generic: São Paulo, SP · parcialmente nublado · umidade 78%
+- generic: hoje
+- generic: 🌧️
+- text: 17° / 22°
+- text: 🌧️ 3 mm
+- generic: sex
+- generic: 🌧️
+- text: 16° / 24°
+- text: 🌧️ 1 mm
+- generic: sáb
+- generic: ⛈️
+- text: 16° / 26°
+- text: 🌧️ 28 mm
+- list:
+  - generic: Chuva prevista
+  - text: "Cerca de 32 mm nos próximos 3 dias. Folha e fruto molhados favorecem fungos como o mofo-cinzento: proteja do respingo e deixe o ar circular."
+- text: "Dados do tempo:"
+- link "Open-Meteo.com":
+  - /url: https://open-meteo.com/
+- text: (CC BY 4.0)
+- generic: Como evitar doenças nas folhas do morango?
+- generic: 🌱 agente de Cultivo
+- generic: 📚 com fontes
+- generic: 🌦️ com o clima da sua região
+- paragraph: "Para evitar o surgimento de doenças nas folhas do morangueiro, o manejo preventivo integrado é a estratégia mais recomendada. A literatura técnica destaca um conjunto de práticas culturais fundamentais para reduzir a incidência e a disseminação de patógenos (como os causadores de manchas foliares e oídio):"
+- list:
+  - text: "Uso de mudas sadias: Adquira sempre mudas ou matrizes com certificado fitossanitário para evitar a introdução de patógenos na área de cultivo"
+  - button "1"
+  - text: .
+  - text: "Limpeza e eliminação de restos culturais: Faça a remoção constante de folhas secas, velhas e doentes das plantas e do ambiente de cultivo, pois esses resíduos servem de fonte de inóculo para novas infecções"
+  - button "1"
+  - button "2"
+  - text: .
+  - text: "Manejo da irrigação e umidade: Evite sistemas de irrigação que molhem excessivamente a folhagem (como a aspersão convencional)"
+  - button "3"
+  - text: ", priorizando métodos que mantenham as folhas mais secas, já que a umidade livre favorece o desenvolvimento de fungos"
+  - button "2"
+  - text: .
+  - text: "Nutrição equilibrada: Evite o excesso de adubação nitrogenada, que predispõe o tecido foliar a doenças"
+  - button "2"
+  - text: .
+  - text: "Monitoramento constante: Acompanhe o estado sanitário das plantas de perto e observe as condições climáticas da região"
+  - button "1"
+  - text: ", evitando calendários fixos de aplicação de defensivos."
+- paragraph: "Sobre a previsão do tempo para São Paulo, SP, a região apresenta períodos com estimativa de chuva para os próximos dias, conforme detalhado na tabela abaixo:"
+- paragraph: "| Dia da semana | Data | Precipitação (mm) | Probabilidade de chuva (%) | Temp. Mínima (°C) | Temp. Máxima (°C) |"
+- paragraph: "| :--- | :--- | :--- | :--- | :--- | :--- |"
+- paragraph: "| quinta-feira | 2026-11-26 | 3.4 | 100% | 16.7 | 21.5 |"
+- paragraph: "| sexta-feira | 2026-11-27 | 0.9 | 33% | 16.4 | 24.0 |"
+- paragraph: "| sábado | 2026-11-28 | 27.8 | 100% | 16.4 | 25.8 |"
+- paragraph: "| domingo | 2026-11-29 | 8.6 | 84% | 18.1 | 25.9 |"
+- paragraph: "| segunda-feira | 2026-11-30 | 19.6 | 92% | 18.3 | 25.9 |"
+- paragraph: "| terça-feira | 2026-12-01 | 3.8 | 78% | 18.2 | 25.6 |"
+- paragraph: "| quarta-feira | 2026-12-02 | 12.4 | 90% | 19.1 | 27.1 |"
+- paragraph: "*Nota: A precipitação prevista regionalmente não confirma por si só a umidade interna ou o molhamento foliar na sua propriedade.* Recomenda-se observar diretamente a umidade real do substrato, a eficiência da drenagem e o tipo de sistema de cultivo (protegido ou aberto) antes de tomar qualquer decisão sobre a frequência de irrigação. Caso observe sintomas específicos nas folhas, realize uma avaliação agronômica detalhada para identificar a causa corretamente."
+- paragraph: 👩‍🌾 Para confirmar um problema na planta, procure um agrônomo.
+- generic: hoje
+- generic: 26/11
+- generic: 🌧️
+- text: 17° / 22°
+- text: 💧 3 mm
+- generic: 100%
+- generic: sex
+- generic: 27/11
+- generic: ⛅
+- text: 16° / 24°
+- text: 💧 <1 mm
+- generic: 33%
+- generic: sáb
+- generic: 28/11
+- generic: 🌧️
+- text: 16° / 26°
+- text: 💧 28 mm
+- generic: 100%
+- generic: dom
+- generic: 29/11
+- generic: 🌧️
+- text: 18° / 26°
+- text: 💧 9 mm
+- generic: 84%
+- generic: seg
+- generic: 30/11
+- generic: 🌧️
+- text: 18° / 26°
+- text: 💧 20 mm
+- generic: 92%
+- generic: ter
+- generic: 01/12
+- generic: 🌧️
+- text: 18° / 26°
+- text: 💧 4 mm
+- generic: 78%
+- generic: qua
+- generic: 02/12
+- generic: 🌧️
+- text: 19° / 27°
+- text: 💧 12 mm
+- generic: 90%
+- paragraph: "🌧️ Chuva prevista na semana em São Paulo: 76,5 mm. É uma previsão e pode mudar."
+- text: "Dados do tempo:"
+- link "Open-Meteo.com":
+  - /url: https://open-meteo.com/
+- text: (CC BY 4.0)
+- button "📎 Ver as 3 fontes desta resposta" [active]:
+  - text: 📎
+  - generic: Ver as 3 fontes desta resposta
+- button "📷"
+- textbox "Dúvida ou foto 📷"
+- button "Enviar 🍓"
+- heading "Fontes" [level=3]
+- paragraph: "Pergunta: “Como evitar doenças nas folhas do morango?”"
+- generic: "1"
+- text: Manejo de doenças do morangueiro em sistema semihidropônico
+- generic: Incaper / Epagri (2023) · página 13 do PDF
+- generic: “13.7 Medidas gerais para o manejo integrado das doenças • Utilizar apenas mudas ou matrizes que tenham Certificado Fitossanitário, uma vez que esses materiais podem ser responsáveis pela introdução de diferentes patógeno…”
+- link "abrir a publicação ↗":
+  - /url: https://biblioteca.incaper.es.gov.br/digital/handle/item/4390
+- generic: "2"
+- text: Manejo de doenças do morangueiro em sistema semihidropônico
+- generic: Incaper / Epagri (2023) · página 8 do PDF
+- generic: “13.2 Manchas foliares As machas foliares causadas pelos fungos Mycosphaerella fragariae, Dendrophoma obscurans, Gnomonia comari e Pestalotiopsis longisetula (Tabela1, final do capítulo; Figuras 4 a 9) ocorrem em baixa fr…”
+- link "abrir a publicação ↗":
+  - /url: https://biblioteca.incaper.es.gov.br/digital/handle/item/4390
+- generic: "3"
+- text: Manejo de doenças do morangueiro em sistema semihidropônico
+- generic: Incaper / Epagri (2023) · página 14 do PDF
+- generic: “Continua... Táticas de manejo - Mudas sadias; - Rotação de culturas (2 anos); - Fungicidas após monitoramento; - Evitar irrigação por aspersão. - Mudas sadias; - Cultivares resistentes; - Rotação de culturas (2 anos); - …”
+- link "abrir a publicação ↗":
+  - /url: https://biblioteca.incaper.es.gov.br/digital/handle/item/4390
+- button "Fechar"
+- generic: Triagem e orientação automáticas · não substituem um agrônomo

@@ -1,0 +1,133 @@
+PAGINA PDF 8
+291
+13.2 Manchas foliares
+As machas foliares causadas pelos fungos Mycosphaerella fragariae, Dendrophoma 
+obscurans, Gnomonia comari e Pestalotiopsis longisetula  (Tabela1, final do capítulo; 
+Figuras 4 a 9) ocorrem em baixa frequência nos cultivos semi-hidropônicos em ambiente 
+protegido em virtude da ausência de molhamento foliar.  
+Essas doenças são favorecidas por alta umidade e temperaturas na faixa de 23 
+a 28 oC, além do excesso de nitrogênio. A disseminação dos patógenos se dá por meio 
+de mudas infectadas, respingos da água de chuva e de irrigação e do vento. As lesões 
+nas folhas velhas e os restos culturais são importantes fontes de inóculo para as folhas 
+novas e plantas sadias. As manchas foliares podem ocorrer na fase inicial do cultivo em 
+consequência da utilização de mudas infectadas, mas o desenvolvimento da doença é 
+retardado devido à ausência de água livre nas folhas dentro das estufas. O cultivo em 
+ambiente protegido limita o desenvolvimento das manchas foliares e consequentemente 
+reduz as aplicações de fungicidas. A aquisição de mudas sadias e a eliminação de restos 
+culturais como folhas, flores e frutos doentes das estufas são medidas essenciais para o 
+controle dessas doenças (MOREIRA et al., 2019). Quando necessário, o controle químico 
+pode ser realizado por meio do uso de fungicidas sistêmicos e/ou protetores registrados 
+para a cultura pelo Ministério da Agricultura e cadastrados no Estado (Tabela 2, final do 
+capítulo).
+Figura 4. Lesões nas folhas de morangueiro 
+causadas por Mycosphaerella fragariae
+Foto: Hélcio Costa
+Figura 5. Sintoma de manchas necróticas nas 
+folhas causadas por Mycosphaerella fragariae
+Foto: Hélcio Costa
+
+PAGINA PDF 13
+296
+13.7 Medidas gerais para o manejo integrado das doenças 
+• Utilizar apenas mudas ou matrizes que tenham Certificado Fitossanitário,  uma 
+vez que esses materiais podem ser responsáveis pela introdução de diferentes patógenos 
+na área de cultivo. Deve-se ter bastante cuidado ao adquirir mudas provenientes de outros 
+países, como, por exemplo, Chile e Argentina, as quais poderão introduzir novos patógenos 
+ainda não existentes no Brasil, principalmente vírus e fitoplasmas. Além disso, mudas 
+importadas podem estar infestadas com oósporos e clamidósporos, que são estruturas 
+de resistência dos fungos Phytophthora fragariae var. fragariae e Fusarium oxysporum 
+f.sp. fragariae respectivamente, ainda ausentes no Brasil. Outro problema, na aquisição de 
+mudas não certificadas, é a introdução de patógenos por meio de infecções quiescentes, 
+em que os sintomas da doença só se manifestam quando as condições climáticas forem 
+favoráveis aos patógenos como, por exemplo, o fungo Colletotrichum acutatum, que é 
+disseminado e introduzido por mudas contendo infecções quiescentes, assintomáticas 
+(COSTA et al., 2019).
+• Efetuar constantemente a retirada das folhas secas, velhas e doentes, bem como 
+dos frutos das estufas (limpeza). Essa estratégia contribui significativamente para redução 
+de doenças como oídio, manchas foliares e o mofo cinzento. Retirar e eliminar plantas 
+inteiras que estejam com sintomas de virose, fitoplasma e antracnose.
+• Fazer o monitoramento das condições climáticas que prevalecem na sua região, 
+bem como monitorar as doenças na estufa. A utilização de calendários pré-fixados para 
+aplicação de fungicida deve ser eliminada, pois a doença só ocorre quando existe a presença 
+do patógeno, do cultivar suscetível e de condições climáticas favoráveis. Em Santa Catarina 
+é possível fazer o monitoramento climático através do Agroconnect - Epagri/Ciram. Utilizar 
+apenas fungicidas registrados para o morangueiro e cadastrados no Estado (Tabela 2). Além 
+disso, é recomendado fazer a rotação de fungicidas com mecanismos de ação distintos.
+Evitar ferimentos nos frutos, bem como evitar colher frutos para consumo in natura 
+muito maduros. Efetuar a colheita nos períodos da manhã ou à tarde; e encaminhar os 
+frutos o mais rápido possível para um local arejado e fresco. Armazenar os frutos em locais 
+refrigerados (as condições ideais para a conservação do morango são: temperatura de 0 
+ºC e umidade relativa 90% a 95%). Efetuar periodicamente uma higienização dos materiais 
+utilizados na colheita (caixas, cestas, baldes). Cuidados especiais devem ser tomados 
+no acondicionamento dos frutos, evitando-se colocar frutos amassados, danificados e 
+deformados (COSTA et al., 2019)
+
+PAGINA PDF 14
+297
+Tabela 1. Etiologia, ciclo de relação patógeno-hospedeiro e manejo recomendado para doenças do morangueiro
+Doença
+Patógeno
+Táticas de manejo
+Etiologia Sobrevivência Disseminação Condições favoráveis
+Fungos
+Flor-preta Colletotrichumacutatum Restos culturais;Hospedeiros alternativos - Mudas infectadas;- Respingos de chuvae irrigação
+- Temperatura 19-23ºC;
+- Chuvas prolongadas
+e excesso de irrigação;
+- Excesso de nitrogênio;
+- Alta umidade relativa.
+- Mudas sadias;
+- Rotação de culturas (2 anos);
+- Evitar irrigação por aspersão;
+- Cultivo em túneis;
+- Cultivares resistentes;
+- Fungicidas após monitoramento.
+Mancha de Micosferela Mycosphaerellafragariae Restos culturais
+- Mudas infectadas;
+- Respingos de chuva
+e irrigação;
+- Vento.
+- Temperatura 22-26ºC;
+- Alta umidade relativa;
+- Excesso de nitrogênio.
+- udas sadias;
+- Cultivares resistentes;
+- Rotação de culturas (2 anos);
+- Fungicidas após monitoramento;
+- Evitar irrigação por aspersão.
+Mancha de Gnomonia Gnomonia comari Restos culturais
+- Mudas infectadas;
+- Respingos de chuva
+e irrigação.
+- Temperatura 20-25ºC;
+- Alta umidade relativa.
+- Mudas sadias;
+- Cultivares resistentes;
+- Rotação de culturas (2 anos);
+- Fungicidas após monitoramento;
+- Evitar irrigação por aspersão.
+Mancha de Pestalotiopsis Pestalotiopsislongisetula Restos culturais
+- Mudas infectadas;
+- Respingos de chuva
+e irrigação;
+- Vento.
+- Temperatura 21-25ºC;
+- Alta umidade relativa.
+- Mudas sadias;
+- Cultivares resistentes;
+- Rotação de culturas (2 anos);
+- Evitar irrigação por aspersão;
+- Evitar estresse nas plantas;
+- Fungicidas após monitoramento.
+Mancha de Dendrophoma Dendrophomaobscurans Restos culturais.
+- Mudas infectadas;
+- Respingos de chuva e 
+irrigação.
+- Temperatura 24-28ºC;
+- Alta umidade relativa;
+- Excesso de nitrogênio.
+- Mudas sadias;
+- Rotação de culturas (2 anos);
+- Fungicidas após monitoramento;
+- Evitar irrigação por aspersão.
+Continua...

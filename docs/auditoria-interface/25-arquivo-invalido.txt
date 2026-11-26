@@ -1,0 +1,28 @@
+- heading "AquaVi t a" [level=1]:
+  - text: AquaVi
+  - text: t
+  - text: a
+- navigation:
+  - button "🌦️ Clima"
+  - generic: 🌱 Cultivo
+- heading "Teste, pergunte ou mande a foto de uma folha." [level=2]
+- paragraph: Com uma foto, eu vejo se a folha está saudável. Com uma pergunta, respondo com base nas publicações técnicas sobre morango.
+- button "📷 Enviar foto de uma folha Tire de perto, com boa luz e a folha inteira aparecendo. Pode arrastar a foto para cá.":
+  - generic: 📷
+  - generic: Enviar foto de uma folha
+  - text: Tire de perto, com boa luz e a folha inteira aparecendo. Pode arrastar a foto para cá.
+- generic: ou escolha uma dúvida
+- button "Vasos 🪴Onde devo colocar meus morangos em vaso?":
+  - generic: Vasos
+  - text: 🪴Onde devo colocar meus morangos em vaso?
+- button "Doenças 🍂Como evitar doenças nas folhas do morango?":
+  - generic: Doenças
+  - text: 🍂Como evitar doenças nas folhas do morango?
+- img "sua foto"
+- generic: 📷 arquivo-invalido.txt
+- generic: ⚠️ Tipo de arquivo .txt não aceito. Use jpg, png ou webp.
+- button "📷 Tentar outra foto"
+- button "📷" [active]
+- textbox "Escreva sua dúvida ou envie a foto 📷"
+- button "Enviar 🍓"
+- generic: Triagem e orientação automáticas · não substituem um agrônomo

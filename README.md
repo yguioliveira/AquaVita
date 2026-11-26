@@ -1,0 +1,86 @@
+# AquaVita 🍓
+
+Aplicação de apoio ao cultivo de morangos, migrada do notebook completo executado em 26/11/2026 para um **backend Python local**, com interface servida pelo Flask.
+
+Inclui a rede treinada v4.1, regra visual v4.3, Grad-CAM, extração de características com OpenCV, busca de hipóteses, agente de Cultivo v1.5.1 com ferramentas LangChain/Gemini, ViaCEP, Open-Meteo e relatório PDF. Os pesos e os embeddings foram extraídos do notebook, sem novo treinamento ou geração de vetores.
+
+## Rodar no Windows
+
+Recomendado: **Python 3.12 de 64 bits**, Git e conexão para instalar dependências. A instalação do TensorFlow é grande; não precisa de GPU, Colab, Node ou túnel público.
+
+```powershell
+git clone https://github.com/yguioliveira/AquaVita.git
+cd AquaVita
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe app.py
+```
+
+O navegador abre em <http://localhost:8000>. Para parar, pressione **Ctrl+C** na janela do servidor. Nas próximas vezes, basta executar `iniciar.bat` ou o último comando acima. Se já tiver um `.env`, preserve-o em vez de copiá-lo novamente.
+
+Também existem `instalar.ps1` e `iniciar.ps1`; os comandos Python acima funcionam sem ativar o ambiente nem mudar a política de execução do PowerShell.
+
+No Linux/macOS com Python 3.12: `python3.12 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt`, `cp .env.example .env`, `.venv/bin/python app.py`. Essa plataforma não foi validada nesta migração.
+
+## Configuração do Gemini
+
+Edite **somente o arquivo local `.env`**, preenchendo `GEMINI_API_KEY`. Não coloque a chave no notebook, na interface, no chat ou no GitHub. O `.gitignore` protege `.env` e o arquivo legado `chave_gemini.txt`.
+
+Sem chave, a rede neural, o mapa de calor, a busca lexical de hipóteses, o clima e o PDF podem funcionar. O chat informa que o agente está desligado. **A checagem de espécie e a segunda opinião Gemini ficam indisponíveis**: não trate o resultado da CNN, sozinha, como confirmação de que uma foto é de morango. Com chave, as perguntas e as imagens que acionam a checagem são enviadas ao Google Gemini. As APIs meteorológicas e ViaCEP precisam de internet, mas não de chave.
+
+`AQUAVITA_GEMINI_MODEL` e `AQUAVITA_GEMINI_MODELOS_VISUAIS` permitem escolher modelos disponíveis na sua conta. Os padrões foram preservados do Colab; a disponibilidade depende do provedor. Alterar o modelo de **embedding** exige reconstruir os índices compatíveis, não apenas mudar o nome.
+
+```powershell
+# Porta diferente, sem abrir navegador automaticamente
+.\.venv\Scripts\python.exe app.py --porta 8001 --sem-navegador
+# Desativar a segunda opinião explicitamente
+.\.venv\Scripts\python.exe app.py --sem-segunda-opiniao
+```
+
+O servidor escuta somente `127.0.0.1` por padrão. Não há autenticação ou configuração de produção. `--host` existe para um ambiente de demonstração controlado; esta migração não publica um servidor na internet.
+
+## Estrutura
+
+| Caminho | Conteúdo |
+| --- | --- |
+| `app.py` | Backend Flask e rotas de texto, foto, clima, saúde e PDF |
+| `analise_folha.py`, `modelo/` | CNN treinada, regras e Grad-CAM |
+| `segunda_opiniao.py` | Checagem visual com Gemini |
+| `cultivo_v151.py`, `cultivo_agente.py` | Agente de Cultivo e adaptação para a interface |
+| `rag_heatmap.py` | Características visuais e ranking híbrido ou lexical |
+| `base_rag/` | 73 trechos gerais e embeddings reais de 768 dimensões |
+| `base_doencas/` | 21 sínteses especializadas e embeddings reais de 768 dimensões |
+| `clima.py`, `aquavita/servicos/clima.py` | Localização, previsão e histórico modelado |
+| `web/` | HTML, CSS, JavaScript e fontes locais |
+| `relatorio.py`, `relatorio_arquivos/` | PDF, logo e fontes |
+| `notebooks/` | Notebook completo original e geradores disponíveis |
+| `tests/` | Testes offline e consulta real opcional aos serviços públicos |
+| `docs/` | Arquitetura, migração, origem dos arquivos e validação |
+
+## Testar
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+A suíte padrão não usa credenciais e bloqueia conexões externas. Carrega a rede e as bases reais; as imagens sintéticas verificam processamento e contratos, **não acurácia agronômica**. Serviços externos são substituídos por fixtures claramente identificadas. A verificação real de ViaCEP/Open-Meteo é opcional:
+
+```powershell
+$env:RUN_LIVE_TESTS = "1"
+.\.venv\Scripts\python.exe -m pytest -q -m live
+Remove-Item Env:RUN_LIVE_TESTS
+```
+
+`requirements-windows-py312.lock.txt` registra todas as versões efetivamente instaladas e testadas no Windows/Python 3.12. Para reproduzir esse ambiente exato, instale esse arquivo em uma nova `.venv`; ele também inclui as dependências de teste.
+
+Consulte [a validação da migração](docs/VALIDACAO.md) para os resultados efetivamente executados e [as limitações conhecidas](docs/LIMITACOES.md) para os achados da auditoria de interface. Testes passando não significam que esses achados foram corrigidos.
+
+## Dados, licenças e limites de uso
+
+Este repositório reúne materiais de origens diferentes; **não concede uma licença aberta única para todo o conteúdo**. A rede contém restrições de uso não comercial identificadas no Colab. A base especializada e as fontes exigem revisão de permissões para redistribuição pública. Veja [LICENCAS_E_DADOS.md](docs/LICENCAS_E_DADOS.md) e os metadados das bases. A configuração gratuita do Open-Meteo e seus termos precisam ser respeitados.
+
+O aplicativo faz triagem e levanta hipóteses; não confirma doenças nem substitui um agrônomo. Relatórios e imagens de casos ficam somente na memória do processo, limitada aos 30 casos mais recentes. Reiniciar o servidor invalida seus links. Os modelos e bases entram no Git porque são pequenos; não há imagens de usuários nem credenciais versionadas.
+
+O notebook de treinamento da CNN, o conjunto de imagens de treinamento e os relatórios completos de treino não foram encontrados nos arquivos disponíveis. Os pesos de inferência estão incluídos; esses materiais experimentais podem ser acrescentados depois, quando fornecidos pelos autores.
