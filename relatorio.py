@@ -8,6 +8,7 @@ Fontes: Nunito e Fraunces (SIL Open Font License), as mesmas da tela. ReportLab:
 """
 import base64, io, os
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from PIL import Image
 from reportlab.lib import colors
@@ -53,7 +54,9 @@ def _e(t):
 
 def _img(b64, largura):
     dados = base64.b64decode(b64.split(",", 1)[1])
-    w, h = Image.open(io.BytesIO(dados)).size
+    with Image.open(io.BytesIO(dados)) as imagem:
+        w, h = imagem.size
+    largura = min(largura, 105 * mm * w / h)
     return RLImage(io.BytesIO(dados), width=largura, height=largura * h / w)
 
 
@@ -76,8 +79,10 @@ def gerar_pdf(caso):
     cab = Table([[logo, _p("Relatório para o agrônomo", "t")]], colWidths=[48 * mm, 130 * mm])
     cab.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                              ("LINEBELOW", (0, 0), (-1, 0), 0.6, colors.HexColor("#e3d8c4")), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
-    criado = caso.get("criado") or datetime.now()
-    E += [cab, Spacer(1, 4), _p(f"Gerado em {criado.strftime('%d/%m/%Y às %H:%M')} · Caso nº {_e(caso['id'])}", "s"), Spacer(1, 6)]
+    fuso = ZoneInfo("America/Sao_Paulo")
+    criado = caso.get("criado") or datetime.now(fuso)
+    criado = criado.astimezone(fuso) if criado.tzinfo else criado.replace(tzinfo=fuso)
+    E += [cab, Spacer(1, 4), _p(f"Triagem em {criado.strftime('%d/%m/%Y às %H:%M (UTC%z)')} · Caso nº {_e(caso['id'])}", "s"), Spacer(1, 6)]
     dados = [["Produtor", caso.get("nome") or "não informado"], ["Local", caso.get("local") or "não informado"],
              ["Foto", caso.get("foto") or "-"]]
     t = Table([[_p(f"<font color='#857a6c'>{_e(a)}</font>"), _p(_e(b))] for a, b in dados], colWidths=[38 * mm, 140 * mm])
@@ -87,9 +92,15 @@ def gerar_pdf(caso):
     # 1. triagem
     rec = r.get("recorte") or {}
     E += [_p("1. Resultado da triagem por imagem", "h"),
-          _p(f"<b>Folha com sinal de doença</b> (rede neural {_e(r.get('modelo_versao'))} com regra {_e(r.get('regra'))}, "
-             f"confiança {r.get('confianca', 0):.0%}). {rec.get('doentes', '-')} de {rec.get('quadrados', '-')} pedaços da folha "
-             "com sinal de doença.")]
+          _p(f"<b>{_e(r.get('titulo') or 'Folha com sinal de alteração')}</b> · decisão: {_e(r.get('decidiu') or 'rede neural')}. "
+             f"Rede {_e(r.get('modelo_versao'))}, regra {_e(r.get('regra'))}. "
+             f"{_e(rec.get('doentes', '-'))} de {_e(rec.get('quadrados', '-'))} recortes com sinal pela rede."),
+          _p(_e(r.get("texto") or ""))]
+    so = r.get("segunda_opiniao")
+    if so:
+        E.append(_p(f"Segunda opinião Gemini: {_e(so.get('motivo'))}", "m"))
+    if not r.get("folha_conferida"):
+        E.append(_p("Espécie da folha sem confirmação visual.", "m"))
     im = r.get("imagens") or {}
     if im.get("foto_com_quadrados") and im.get("foto_com_mapa"):
         fig = Table([[_img(im["foto_com_quadrados"], 85 * mm), _img(im["foto_com_mapa"], 85 * mm)],
@@ -123,12 +134,16 @@ def gerar_pdf(caso):
             E.append(KeepTogether([
                 _p(f"{x['posicao']}. {_e(x['doenca_ou_fator'])} <font name='AVTexto' size='8.5' color='#857a6c'>"
                    f"({_e(x.get('agente_ou_fator'))}) · semelhança {_pct(x.get('pontuacao_relativa'))}</font>", "pb"),
-                _p(f"<b>Sinais que batem:</b> {_e(', '.join(x.get('sinais_que_batem') or []) or '-')}"),
                 _p(f"<b>Como confirmar:</b> {_e(x.get('como_confirmar'))}"),
                 _p(f"<b>Limite:</b> {_e(x.get('limite'))}"),
-                _p(f"Fonte: {_e(x.get('fonte'))}", "m"), Spacer(1, 5)]))
+                _p(f"Fonte: {_e(x.get('fonte'))}", "m"),
+                *([_p(f"Fonte do diferencial: {_e(x['fonte_diferencial'])}", "m")] if x.get("fonte_diferencial") else []),
+                Spacer(1, 5)]))
     else:
         E.append(_p("Sem hipóteses: a foto não mostrou sinal visual suficiente para buscar na base de doenças."))
+    if r.get("dicas"):
+        E.append(_p("Orientações apresentadas no aplicativo", "h"))
+        E.extend(_p(f"• {_e(dica)}") for dica in r["dicas"])
 
     # 4. clima
     E.append(_p("4. Clima dos últimos 7 dias (Open-Meteo, regional)", "h"))

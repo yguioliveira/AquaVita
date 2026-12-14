@@ -303,7 +303,7 @@ class BaseDoencas:
         return self.emb @ q   # embeddings já são L2: produto interno = cosseno
 
 
-def embutir_consulta(texto, chave_api, modelo="gemini-embedding-001", dim=768, timeout=60):
+def embutir_consulta(texto, chave_api, modelo="gemini-embedding-001", dim=768, timeout=8):
     """Mesma chamada usada para gerar a base (RETRIEVAL_QUERY, 768 dim, L2)."""
     corpo = json.dumps({"requests": [{
         "model": "models/" + modelo, "content": {"parts": [{"text": texto}]},
@@ -314,7 +314,10 @@ def embutir_consulta(texto, chave_api, modelo="gemini-embedding-001", dim=768, t
     with urllib.request.urlopen(req, timeout=timeout) as r:
         obj = json.loads(r.read())
     v = np.asarray(obj["embeddings"][0]["values"], np.float32)
-    return v / (np.linalg.norm(v) + 1e-12)
+    norma = np.linalg.norm(v)
+    if v.shape != (dim,) or not np.isfinite(norma) or norma <= 0:
+        raise ValueError("Embedding incompatível com o índice")
+    return v / norma
 
 
 def _ordem(sim):
@@ -339,12 +342,13 @@ def ranquear(base, texto, k=3, chave_api=None, vetor_consulta=None, k_rrf=10):
         metodo = "semantica+lexical"
 
     score = sum(1.0 / (k_rrf + _ordem(s) + 1) for s in sims.values())
-    maximo = len(sims) / (k_rrf + 1)
+    maximo = float(score.max())
     toks_q = set(_tokens(texto))
     top = []
     for pos, i in enumerate(np.argsort(-score, kind="stable")[:k], 1):
         ch = base.chunks[i]
-        bateu = [s for s in ch.get("sinais", []) if (t := set(_tokens(s))) and len(t & toks_q) / len(t) >= 0.5]
+        # Um sinal de referência jamais vira observação apenas por compartilhar palavras com a descrição.
+        bateu = [s for s in ch.get("sinais", []) if (t := set(_tokens(s))) and t <= toks_q]
         top.append({
             "posicao": pos,
             "id": ch["id"],
@@ -359,6 +363,11 @@ def ranquear(base, texto, k=3, chave_api=None, vetor_consulta=None, k_rrf=10):
             "limite": ch.get("limites"),
             "fonte": ch.get("pagina_oficial"),
         })
+        if ch["id"] == "avd_diplocarpon_s01":
+            top[-1].update(como_confirmar=("Compare manchas púrpuras irregulares com estruturas escuras nas lesões. "
+                                           "Crescimento branco pulverulento no verso também pede investigar oídio. "
+                                           "A identificação pode exigir inspeção das estruturas do fungo."),
+                           fonte_diferencial="https://www.cnpuv.embrapa.br/uzum/morango/oidio.html")
     return top, metodo, aviso_busca
 
 

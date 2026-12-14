@@ -210,6 +210,17 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
 .res{flex-direction:column}.leafwrap{align-self:center}.leafwrap img{width:100%;height:auto;max-width:230px}
 .badge{font-size:19px}.photocard{padding:12px 14px}.photocard b{font-size:17px}.photocard .cam{width:46px;height:46px;font-size:22px}
 #send{padding:10px 12px;font-size:14px}.composer{margin-top:8px}.banner{margin:0 8px 8px}.foot{font-size:11px;padding-bottom:max(6px,env(safe-area-inset-bottom))}}
+
+.wrap,.chat,.msgs,.bubble,.tempo,.res,.mapas,.composer{min-width:0}
+.msgs,.bubble,.src{overflow-wrap:anywhere}
+.mapas img{max-width:100%}
+.txt .tabela{max-width:100%;overflow-x:auto}.txt table{border-collapse:collapse;width:100%}
+.txt th,.txt td{padding:4px 6px;border:1px solid var(--mut);text-align:left}
+.txt h3,.txt h4,.txt h5{font-family:Fraunces,serif;margin:10px 0 4px}
+@media(max-width:380px){.chat{padding:9px 8px}.hero{height:66px}.sun{display:none}.brand h1{font-size:21px}
+.tabs{right:6px;gap:2px}.tabs span,.tabs button.tab{padding:3px 5px}.local .row{flex-wrap:wrap}
+.local input{min-width:0;flex:1 1 100%}.local .btnl{padding:5px 8px}
+.mapas,.pair{grid-template-columns:1fr}.wrap{padding-inline:6px}.foot{padding-inline:6px}}
 </style></head><body>
 
 <div class="hero"><div class="sun"></div><div class="cloud"></div>
@@ -230,11 +241,12 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
 <div class="local st" style="--d:90ms" id="localbox"><b>🌦️ Onde ficam seus morangos?</b>
 <p>Com a sua região eu vejo o clima e dou dicas mais certeiras. Uso só a cidade (posição aproximada) e nada fica guardado.</p>
 <div class="row"><button class="btnl prim" type="button" id="geo">📍 Usar minha localização</button></div>
-<div class="row" style="margin-top:8px"><input id="cep" maxlength="60" placeholder="CEP ou cidade" autocomplete="postal-code"><button class="btnl" type="button" id="cepok">OK</button><button class="btnl" type="button" id="localpula">Agora não</button></div>
-<p class="msg" id="localmsg" hidden></p></div></div>
+<div class="row" style="margin-top:8px"><input id="cep" maxlength="60" placeholder="CEP ou cidade, UF" aria-label="CEP ou cidade e UF" autocomplete="postal-code"><button class="btnl" type="button" id="cepok">OK</button><button class="btnl" type="button" id="localpula">Agora não</button></div>
+<p class="msg" id="localmsg" role="status" hidden></p><div class="acoes" id="opcoeslocais"></div></div></div>
 <div id="passo3" hidden><h2 class="st" id="oi3">Pergunte ou mande a foto de uma folha.</h2>
 <p class="st" style="--d:90ms">Com uma <b>foto</b>, eu vejo se a folha está saudável. Com uma <b>pergunta</b>, respondo com base nas publicações técnicas sobre morango.</p>
 <button class="photocard st" style="--d:180ms" id="photocard" type="button"><div class="cam">📷</div><div><b>Enviar foto de uma folha</b><span>Tire de perto, com boa luz e a folha inteira aparecendo. Pode arrastar a foto para cá.</span></div></button>
+<p class="nota" id="privacidade-foto" hidden>Quando o Gemini está ligado, a checagem pode enviar ao Google uma cópia da foto sem metadados. Use fotos sem pessoas ou informações pessoais.</p>
 <div class="ou st" style="--d:270ms">ou escolha uma dúvida</div>
 <div class="sugs st" style="--d:330ms">
 <button class="sugg" type="button" data-q="Onde devo colocar meus morangos em vaso?"><small>Vasos</small><span class="e">🪴</span>Onde devo colocar meus morangos em vaso?</button>
@@ -242,7 +254,7 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
 </div></div></div>
 </div>
 <form class="composer" id="composer"><button type="button" id="camb" title="Enviar foto">📷</button>
-<input id="q" autocomplete="off" maxlength="1500" placeholder="Escreva sua dúvida ou envie a foto 📷"><button id="send" type="submit">Enviar 🍓</button></form>
+<input id="q" aria-label="Sua pergunta" autocomplete="off" maxlength="1500" placeholder="Escreva sua dúvida ou envie a foto 📷"><button id="send" type="submit">Enviar 🍓</button></form>
 <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/heic,image/*" hidden>
 </section>
 <aside class="notebook"><div class="detalhe"><h3>Fontes</h3><p class="empty">As publicações usadas nas respostas aparecem aqui, presas com fita. 📎</p></div></aside></div>
@@ -252,8 +264,10 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
 
 <script>
 (() => {
-  // Endereço do servidor: o mesmo da página. Para usar outro: index.html?api=https://endereco
-  const API = (new URLSearchParams(location.search).get('api') || '').replace(/\/$/, '');
+  const API = '';
+  const CONVERSA = Array.from(crypto.getRandomValues(new Uint8Array(18)),
+    n => n.toString(16).padStart(2, '0')).join('');
+  const seguro = s => /^https:\/\//i.test(s || '') ? s : '';
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const msgs = $('#msgs'), file = $('#file');
   const LOGO = $('#logo').outerHTML.replace('id="logo"', '');
@@ -268,7 +282,8 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
     return `<g class="plant"><path d="M${x} 150 q-4 -30 -16 -38 q14 2 16 20 q2 -26 18 -34 q-6 18 -18 34 z" fill="#4f7a3a"/><circle cx="${x + 10}" cy="128" r="5" fill="#d4433a"/></g>`; }).join('');
 
   fetch(API + '/saude').then(r => r.json()).then(s => {
-    if (!s.cultivo_ligado) $('#foot').textContent = 'Não substitui um agrônomo · chat de dúvidas desligado (falta a chave do Gemini)';
+    if (!s.cultivo_ligado) $('#foot').textContent = 'Não substitui um agrônomo · chat de dúvidas indisponível';
+    $('#privacidade-foto').hidden = !s.segunda_opiniao_ligada;
   }).catch(() => document.body.classList.add('offline'));
 
   function add(html) {
@@ -302,16 +317,30 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
   const avisoLocal = t => { const m = $('#localmsg'); m.textContent = t; m.hidden = !t; };
 
   async function buscarClima(pedido) {
-    avisoLocal(''); $$('#geo,#cepok').forEach(b => b.disabled = true);
+    avisoLocal(''); $('#opcoeslocais').replaceChildren();
+    $$('#geo,#cepok').forEach(b => b.disabled = true);
     try {
-      const x = await fetch(API + '/clima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pedido) });
+      const x = await fetch(API + '/clima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pedido), signal: AbortSignal.timeout(42000) });
       const c = await x.json();
-      if (!c.ok) { avisoLocal(c.erro || 'Não achei esse lugar.'); return; }
+      if (!c.ok) {
+        if ($('#passo2').hidden) passo(2);
+        avisoLocal(c.erro || 'Não achei esse lugar.');
+        for (const [lat, lon, nome] of c.opcoes || []) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'btnl'; b.textContent = nome;
+          b.onclick = () => buscarClima({ lat, lon, nome });
+          $('#opcoeslocais').append(b);
+        }
+        return;
+      }
       LOCAL = { lat: c.lat, lon: c.lon, nome: c.local || '' };
       $('#tabclima').textContent = `${c.agora.icone} ${Math.round(c.agora.temperatura)}°${c.local ? ' · ' + c.local.split(',')[0] : ''}`;
       if (!$('#passo2').hidden) passo(3);
       mostrarClima(c);
-    } catch { avisoLocal('Não consegui buscar o clima agora. Confira a internet.'); }
+    } catch {
+      if ($('#passo2').hidden) passo(2);
+      avisoLocal('A consulta climática não respondeu. Tente novamente.');
+    }
     finally { $$('#geo,#cepok').forEach(b => b.disabled = false); }
   }
   $('#geo').onclick = () => {
@@ -331,7 +360,9 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
   $('#cepok').onclick = usarCep;
   $('#cep').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); usarCep(); } };
   $('#tabclima').onclick = () => {
-    if (LOCAL) { buscarClima({ lat: LOCAL.lat, lon: LOCAL.lon, nome: LOCAL.nome }); return; }
+    if ($('#passo2').hidden && LOCAL) {
+      $('#cep').value = LOCAL.nome || '';
+    }
     passo(2); msgs.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -349,33 +380,46 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
   }
 
   // ---------- foto -> rede neural ----------
-  const pick = () => { file.value = ''; file.click(); };
-  $('#photocard').onclick = pick; $('#camb').onclick = pick;
-  file.onchange = () => file.files[0] && enviarFoto(file.files[0]);
+  let casoSelecionado = null, fotoOcupada = false, textoOcupado = false;
+  const pick = (caso = null) => {
+    if (fotoOcupada) return;
+    casoSelecionado = caso; file.value = ''; file.click();
+  };
+  $('#photocard').onclick = () => pick(); $('#camb').onclick = () => pick();
+  file.onchange = () => { if (file.files[0]) enviarFoto(file.files[0], casoSelecionado); };
   const pc = $('#photocard');
   ['dragenter', 'dragover'].forEach(e => document.addEventListener(e, ev => { ev.preventDefault(); pc.classList.add('drag'); }));
   ['dragleave', 'drop'].forEach(e => document.addEventListener(e, ev => { ev.preventDefault(); pc.classList.remove('drag'); }));
-  document.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) enviarFoto(f); });
+  document.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) enviarFoto(f); });
 
-  async function enviarFoto(f) {
+  async function enviarFoto(f, caso = null) {
+    if (fotoOcupada) return;
+    if (f.size > 24 * 1024 * 1024) {
+      bot('<div class="bubble"><p class="warn">Escolha uma foto com até 24 MB.</p></div>');
+      return;
+    }
+    fotoOcupada = true;
     const url = URL.createObjectURL(f);
     add(`<div class="me photo"><img src="${url}" alt="sua foto"><small>📷 ${esc(f.name || 'foto')}</small></div>`);
     const parar = typing(['Recebendo a foto…', 'Achando a folha na foto…', 'Olhando a folha com a rede neural…', 'Se estiver doente, vendo qual doença pode ser…']);
     const dados = new FormData(); dados.append('foto', f, f.name || 'foto.jpg'); if (LOCAL) dados.append('local', JSON.stringify(LOCAL));
+    dados.append('nome', NOME);
+    dados.append('conversa', CONVERSA);
+    if (caso) dados.append('caso', caso);
     let r;
     try {
-      const ctrl = new AbortController(), limite = setTimeout(() => ctrl.abort(), 75000);   // nunca fica parado para sempre
-      const [resp] = await Promise.all([fetch(API + '/analisar', { method: 'POST', body: dados, signal: ctrl.signal }), sleep(300)])
-        .finally(() => clearTimeout(limite));
+      const [resp] = await Promise.all([fetch(API + '/analisar', {
+        method: 'POST', body: dados, signal: AbortSignal.timeout(85000)
+      }), sleep(300)]);
       r = await resp.json();
       if (!resp.ok) throw new Error(r.erro || 'Erro no servidor');
     } catch (e) {
       parar();
-      const msg = e.name === 'AbortError' ? 'A análise demorou demais. Tente de novo daqui a pouco.'
+      const msg = e.name === 'TimeoutError' ? 'A análise demorou demais. Tente de novo daqui a pouco.'
         : e instanceof TypeError ? 'Não consegui falar com o servidor. Ele está ligado?' : e.message;
-      bot(`<div class="bubble"><div class="warn erro">⚠️ ${esc(msg)}</div><div class="acoes"><button class="again" type="button">📷 Tentar outra foto</button></div></div>`).querySelector('.again').onclick = pick;
+      bot(`<div class="bubble"><div class="warn erro">⚠️ ${esc(msg)}</div><div class="acoes"><button class="again" type="button">📷 Tentar outra foto</button></div></div>`).querySelector('.again').onclick = () => pick(caso);
       return;
-    }
+    } finally { fotoOcupada = false; }
     parar(); mostrarResultado(r, url);
   }
 
@@ -397,107 +441,129 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
     const badge = incerto ? `<div class="badge duvida">🤔 ${esc(r.titulo)}</div>`
       : ruim ? `<div class="badge ruim">🍂 ${esc(r.titulo)}</div>` : `<div class="badge boa">🌿 ${esc(r.titulo)}</div>`;
     const el = bot(`<div class="bubble">
-      <div class="agentes"><span>📷 análise da folha</span>${r.diagnostico ? '<span>🩺 agente de Diagnóstico</span>' : ''}${(r.decidiu || '').startsWith('Gemini (rede') ? '<span>🤖 segunda opinião: Gemini</span>' : r.nao_e_folha ? '<span>🤖 conferido pelo Gemini</span>' : ''}</div>
+      <div class="agentes"><span>📷 análise da folha</span>${r.segunda_opiniao ? '<span>🤖 segunda opinião Gemini</span>' : ''}</div>
       <div class="res"><div class="leafwrap"><img src="${url}" alt="sua foto"><small>sua foto</small></div>
         <div class="verdict">${badge}<p class="what">${esc(comNome(r.texto))}</p></div></div>
+      ${r.segunda_opiniao_indisponivel ? '<p class="warn">Gemini indisponível nesta foto. A triagem da rede continua disponível.</p>' : ''}
+      ${!r.folha_conferida && !r.nao_e_folha ? '<small class="nota">Espécie da folha sem confirmação visual.</small>' : ''}
+      ${r.segunda_opiniao?.motivo ? `<details><summary>Ver segunda opinião</summary><p>${esc(r.segunda_opiniao.motivo)}</p></details>` : ''}
       ${mapaHtml(r)}
-      ${diagHtml(r)}
+      ${hipotesesHtml(r)}
       <div class="todo"><h5>${esc(r.dicas_titulo)}</h5><ul>${r.dicas.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>
       ${(r.alertas_clima || []).length ? `<div class="todo"><h5>🌦️ Clima na sua região</h5></div>${listaAlertas(r.alertas_clima)}${CREDITO}` : ''}
       ${incerto ? '' : `<div class="warn">⚠️ ${esc(r.aviso)}</div>`}
-      <div class="acoes">${incerto ? '<button class="again" type="button">📷 Enviar outra foto</button>' : ''}</div>
-    </div>`);
-    const again = el.querySelector('.again'); if (again) again.onclick = pick;
-    if (r.diagnostico) ligarDiag(el, r.diagnostico);
-  }
-
-  // ---------- agente de Diagnóstico (só quando a folha saiu doente) ----------
-  const pct = v => Math.round(v * 100) + '%';
-  function diagHtml(r) {
-    if (r.diagnostico_erro) return `<div class="warn">⚠️ ${esc(r.diagnostico_erro)}</div>`;
-    const d = r.diagnostico; if (!d) return '';
-    const rede = d.rede, g = d.gemini;
-    const sn = d.perguntas.filter(p => p.tipo === 'sim_nao'), txt = d.perguntas.filter(p => p.tipo !== 'sim_nao');
-    return `<div class="diag"><h5>🩺 Qual doença pode ser</h5>
-      ${top3Html(d.mapa)}
-      ${rede ? `<p>Outra pista: rede de doenças (4 doenças que ela conhece)<span class="selo ${rede.confiavel ? 'ok">confiável' : 'duv">em dúvida'}</span></p>
-        <div class="prob">${rede.probabilidades.map(([n, v]) => `<span>${esc(n)}</span><div class="bar"><i style="width:${pct(v)}"></i></div><b>${pct(v)}</b>`).join('')}</div>` : ''}
-      ${g ? `<h6>🤖 Gemini olhou a foto${d.gemini_chamado_por ? ' (' + esc(d.gemini_chamado_por) + ')' : ''}</h6>
-        ${g.sinais ? `<p>${esc(g.sinais)}</p>` : ''}<ul class="alertas">${g.hipoteses.map(([n, c, q]) => `<li><b>${esc(n)}${c != null ? ' · ' + esc(c) + '%' : ''}</b>${esc(q)}</li>`).join('')}</ul>` : ''}
-      ${fichasHtml(d.base_doencas)}
-      <h6>🌦️ Clima dos últimos 7 dias${d.local ? ' em ' + esc(d.local.split(',')[0]) : ''}</h6>
-      <p>${esc(d.clima_texto || 'sem dados de clima')}</p>
-      ${d.causas_clima.length ? `<ul class="alertas">${d.causas_clima.map(([n, nv, m]) => `<li><b>${esc(n)} · clima favorece ${nv === 'alto' ? 'muito' : 'um pouco'}</b>${esc(m)}</li>`).join('')}</ul>${CREDITO}` : ''}
-      ${d.avisos.map(a => `<div class="warn">ℹ️ ${esc(a)}</div>`).join('')}
-      <h6>📝 Responda sobre a planta</h6><p style="color:var(--mut);font-size:13px">Pode pular as que não souber. Quanto mais respostas, melhor o diagnóstico.</p>
-      <ul class="perg">${sn.map(p => `<li data-k="${esc(p.chave)}"><span>${esc(p.texto)}</span><div class="sn">${['sim', 'não', 'não sei'].map(v => `<button type="button" data-v="${v}"${v === 'não sei' ? ' class="on"' : ''}>${v}</button>`).join('')}</div></li>`).join('')}</ul>
-      <details><summary>Mais informações (opcional)</summary><ul class="perg">${txt.map(p => `<li data-k="${esc(p.chave)}"><span>${esc(p.texto)}</span><input maxlength="200"></li>`).join('')}</ul></details>
-      <div class="acoes"><button class="again concluir" type="button">🩺 Ver a doença provável e gerar o relatório</button></div>
-      <div class="saida"></div></div>`;
-  }
-  // 26/11: o top 3 do mapa de calor é o diagnóstico provável (norte para o agrônomo)
-  function top3Html(m) {
-    if (!m || !m.top3 || !m.top3.length) return '';
-    return `<h6>🔥 Diagnóstico provável pelo mapa de calor (top 3)</h6>
-      <ol class="top3" style="margin:4px 0 6px;padding-left:20px">${m.top3.map(x => `<li style="margin:6px 0">
-        <div class="prob" style="margin:0"><span><b>${esc(x.doenca)}</b></span><div class="bar"><i style="width:${pct(x.voto)}"></i></div><b>${pct(x.voto)}</b></div>
-        ${x.sinais.length ? `<div style="font-size:13px">Sinais: ${esc(x.sinais.join(', '))}</div>` : ''}
-        ${x.conferir ? `<div style="font-size:13px">🔎 ${esc(x.conferir)}</div>` : ''}
-        ${x.fonte ? `<div style="font-size:11.5px;color:var(--mut)">Fonte: ${esc(x.fonte)}</div>` : ''}</li>`).join('')}</ol>
-      <p style="color:var(--mut);font-size:12px">Voto das ${m.vizinhos} folhas mais parecidas numa base de 2.135 folhas doentes. ${esc(m.descricao)} O mapa mostra onde a rede olhou, não o que ela viu: é um norte para o agrônomo confirmar.</p>`;
-  }
-  function fichasHtml(fs) {
-    const par = (fs || []).filter(f => f.papel !== 'provável');
-    return par.length ? `<p style="font-size:13px">📚 Parecidas, para o agrônomo descartar: ${esc(par.map(f => f.titulo).join(', '))}</p>` : '';
-  }
-  function ligarDiag(el, d) {
-    const box = el.querySelector('.diag'); if (!box) return;
-    box.querySelectorAll('.sn').forEach(g => g.onclick = ev => {
-      const b = ev.target.closest('button'); if (!b) return;
-      g.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-    });
-    const btn = box.querySelector('.concluir'), saida = box.querySelector('.saida');
-    btn.onclick = async () => {
-      const respostas = {};
-      box.querySelectorAll('.perg li').forEach(li => {
-        const on = li.querySelector('.sn button.on'), inp = li.querySelector('input');
-        respostas[li.dataset.k] = on ? on.dataset.v : (inp ? inp.value.trim() : '');
-      });
-      btn.disabled = true; btn.textContent = '⏳ Juntando foto, clima e respostas…';
-      let c;
+      <div class="acoes">
+      ${r.pedir_nova_foto ? '<button class="again" type="button">📷 Enviar outra foto</button>' : ''}
+        ${r.relatorio ? '<button class="pdf" type="button">📄 Baixar relatório PDF</button>' : ''}
+        ${ruim || r.limite_fotos ? '<button class="contatos" type="button">Buscar agrônomos</button>' : ''}
+        ${!r.nao_e_folha && r.achou_folha ? '<button class="sobre-foto" type="button">Conversar sobre a foto</button>' : ''}
+        ${r.perguntas_saudavel ? '<button class="tempo-folha" type="button">Ver clima</button><button class="dicas-folha" type="button">Dicas de cultivo</button>' : ''}
+      </div></div>`);
+    const again = el.querySelector('.again');
+    if (again) again.onclick = () => pick(r.caso || null);
+    const contatos = el.querySelector('.contatos');
+    if (contatos) contatos.onclick = () => mostrarBusca();
+    const visual = el.querySelector('.sobre-foto');
+    if (visual) visual.onclick = () => perguntar('O que você observou na última foto?');
+    const tempo = el.querySelector('.tempo-folha');
+    if (tempo) tempo.onclick = () => LOCAL ? buscarClima(LOCAL) : $('#tabclima').click();
+    const dicas = el.querySelector('.dicas-folha');
+    if (dicas) dicas.onclick = () => perguntar('Que cuidados ajudam a manter as folhas do morangueiro saudáveis?');
+    const pdf = el.querySelector('.pdf');
+    if (pdf) pdf.onclick = async () => {
+      pdf.disabled = true;
       try {
-        const x = await fetch(API + '/diagnostico/concluir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: d.id, respostas, nome: NOME }) });
-        c = await x.json(); if (!x.ok) throw new Error(c.erro || 'Erro no servidor');
-      } catch (e) {
-        saida.innerHTML = `<div class="warn erro">⚠️ ${esc(e instanceof TypeError ? 'Não consegui falar com o servidor.' : e.message)}</div>`;
-        btn.disabled = false; btn.textContent = '🩺 Tentar de novo'; return;
-      }
-      const lista = (t, xs) => xs && xs.length ? `<h6>${t}</h6><ul class="perg" style="list-style:disc;padding-left:20px">${xs.map(x => `<li style="display:list-item;border:0;padding:2px 0">${esc(x)}</li>`).join('')}</ul>` : '';
-      saida.innerHTML = `<div class="conc"><div>Conclusão (mapa + rede + sintomas + clima)</div><div class="doenca">${esc(c.doenca)}</div>
-        <p>Confiança: <b>${esc(c.confianca || '?')}</b>${c.outras.length ? ' · outras possibilidades: ' + esc(c.outras.join(', ')) : ''}</p>
-        <p>${esc(c.justificativa || '')}</p>
-${c.mapa_top3 && c.mapa_top3.length ? `<p>🔥 Mapa de calor (top 3): ${esc(c.mapa_top3.map((x, i) => (i + 1) + '. ' + x.doenca + ' ' + pct(x.voto)).join(' · '))}</p>` : ''}${fichasHtml(c.base_doencas)}
-        ${lista('Por que pode ter acontecido', c.causas)}${lista('Cuidados iniciais', c.cuidados)}${lista('Para o agrônomo conferir', c.para_o_especialista)}
-        ${c.fontes.length ? `<p style="font-size:12.5px;color:var(--mut)">Fontes da base: ${esc(c.fontes.join('; '))}</p>` : ''}
-        <a class="pdf" href="${API + c.relatorio}" download>📄 Baixar relatório PDF para o agrônomo</a>
-        <div class="warn">⚠️ ${esc(c.aviso)}</div></div>`;
-      btn.textContent = '🔄 Atualizar com novas respostas'; btn.disabled = false; fim();
+        const resposta = await fetch(r.relatorio, { signal: AbortSignal.timeout(20000) });
+        if (!resposta.ok) throw new Error((await resposta.json()).erro);
+        const url = URL.createObjectURL(await resposta.blob());
+        const link = document.createElement('a');
+        link.href = url; link.download = `relatorio-${r.relatorio.split('/').pop()}.pdf`; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } catch (erro) {
+        bot(`<div class="bubble"><p class="warn">${esc(erro.message || 'O relatório está indisponível.')}</p></div>`);
+      } finally { pdf.disabled = false; }
     };
   }
 
+  function hipotesesHtml(r) {
+    const h = r.hipoteses;
+    if (!h) return r.hipoteses_erro ? `<p class="warn">${esc(r.hipoteses_erro)}</p>` : '';
+    if (!h.top3?.length) return `<p>${esc(h.mensagem || 'Sem hipóteses para esta foto.')}</p>`;
+    return `<div class="diag"><h5>Hipóteses para investigar</h5>
+      <p>${esc(h.descricao_consulta)}</p><ol>
+      ${h.top3.map(x => `<li><details><summary><b>${esc(x.doenca_ou_fator)}</b> · semelhança relativa ${Math.round(x.pontuacao_relativa * 100)}%</summary>
+      <p><b>Como investigar:</b> ${esc(x.como_confirmar || '')}</p><p>${esc(x.limite || '')}</p>
+      ${seguro(x.fonte) ? `<a href="${esc(x.fonte)}" target="_blank" rel="noopener noreferrer">Fonte da hipótese ↗</a>` : ''}
+      ${seguro(x.fonte_diferencial) ? ` · <a href="${esc(x.fonte_diferencial)}" target="_blank" rel="noopener noreferrer">Fonte do diferencial ↗</a>` : ''}</details></li>`).join('')}
+      </ol><small>${esc(h.aviso)}${h.aviso_busca ? ' ' + esc(h.aviso_busca) : ''}</small></div>`;
+  }
+
+  function mostrarBusca() {
+    const el = bot(`<div class="bubble"><form class="local"><h5>Contatos públicos de agrônomos</h5>
+      <div class="row"><input name="cidade" aria-label="Cidade e UF" placeholder="Cidade, UF" maxlength="100" required value="${esc(LOCAL?.nome || '')}">
+      <button class="btnl prim">Buscar</button></div></form><div class="contatos-result" role="status"></div></div>`);
+    const form = el.querySelector('form'), saida = el.querySelector('.contatos-result'), botao = form.querySelector('button');
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      botao.disabled = true; saida.textContent = 'Buscando contatos…';
+      try {
+        const resp = await fetch('/agronomos/buscar', {method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({cidade:form.elements.cidade.value}), signal: AbortSignal.timeout(15000)});
+        const dados = await resp.json();
+        if (!resp.ok) throw new Error(dados.erro);
+        const mensagens = { nao_configurado: 'Busca integrada sem configuração.',
+          indisponivel: 'Busca integrada indisponível agora.', sem_resultados: 'Nenhum contato encontrado para esta cidade.' };
+        saida.innerHTML = (dados.agronomos || []).map(c => `<div class="src"><b>${esc(c.nome)}</b>
+          <small>${esc(c.endereco)} · ${esc(c.telefone_fmt)}</small>
+          ${seguro(c.mapa) ? `<a href="${esc(c.mapa)}" target="_blank" rel="noopener noreferrer">Ver no Google Maps ↗</a>` : ''}</div>`).join('');
+        if (mensagens[dados.status]) saida.insertAdjacentHTML('beforeend', `<p>${mensagens[dados.status]}</p>`);
+        if (dados.agronomos?.length) saida.insertAdjacentHTML('beforeend', '<small>Fonte: Google Maps. Consulte o registro no CREA antes de contratar.</small>');
+        if (seguro(dados.busca_externa)) saida.insertAdjacentHTML('beforeend',
+          `<p><a href="${esc(dados.busca_externa)}" target="_blank" rel="noopener noreferrer">Buscar diretamente no Google Maps ↗</a></p>`);
+      } catch (erro) { saida.textContent = erro.message || 'Não consegui buscar contatos agora.'; }
+      finally { botao.disabled = false; fim(); }
+    };
+    form.elements.cidade.focus();
+  }
+
   // ---------- texto -> agente de Cultivo (Gemini + RAG) ----------
-  function textoParaHtml(t) {   // Markdown simples: **negrito**, listas com "-", parágrafos e [[n]] = fonte n
-    const linha = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\s*\[\[(\d+)\]\]/g, ' <button type="button" class="cite" data-n="$1">$1</button>');
-    return String(t).trim().split(/\n{2,}/).map(bloco => {
-      const ls = bloco.split('\n').map(s => s.trim()).filter(Boolean);
-      if (ls.length && ls.every(s => /^[-*•]\s+/.test(s))) return '<ul>' + ls.map(s => `<li>${linha(s.replace(/^[-*•]\s+/, ''))}</li>`).join('') + '</ul>';
-      return ls.map(s => /^[-*•]\s+/.test(s) ? `<ul><li>${linha(s.replace(/^[-*•]\s+/, ''))}</li></ul>` : `<p>${linha(s)}</p>`).join('');
-    }).join('');
+  function textoParaHtml(t) {
+    const linha = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      .replace(/\s*\[\[(\d+)\]\]/g, ' <button type="button" class="cite" data-n="$1">$1</button>');
+    const tabela = s => /^\|.+\|$/.test(s);
+    const celulas = s => s.slice(1, -1).split('|').map(c => linha(c.trim()));
+    const ls = String(t || '').split('\n').map(s => s.trim());
+    const html = [];
+    for (let i = 0; i < ls.length; i++) {
+      const s = ls[i];
+      if (!s) continue;
+      const titulo = /^(#{1,6})\s+(.+)$/.exec(s);
+      const lista = /^(?:[-*•]|\d+\.)\s+/;
+      if (titulo) {
+        const nivel = Math.min(titulo[1].length + 2, 5);
+        html.push(`<h${nivel}>${linha(titulo[2])}</h${nivel}>`);
+      } else if (tabela(s) && /^\|[| :\-]+\|$/.test(ls[i + 1] || '')) {
+        const cab = celulas(s).map(c => `<th scope="col">${c}</th>`).join('');
+        const linhas = [];
+        i++;
+        while (tabela(ls[i + 1] || '')) linhas.push(`<tr>${celulas(ls[++i]).map(c => `<td>${c}</td>`).join('')}</tr>`);
+        html.push(`<div class="tabela"><table><thead><tr>${cab}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`);
+      } else if (lista.test(s)) {
+        const tag = /^\d/.test(s) ? 'ol' : 'ul';
+        const itens = [s];
+        while (lista.test(ls[i + 1] || '') && /^\d/.test(ls[i + 1]) === (tag === 'ol')) itens.push(ls[++i]);
+        html.push(`<${tag}>${itens.map(x => `<li>${linha(x.replace(lista, ''))}</li>`).join('')}</${tag}>`);
+      } else html.push(`<p>${linha(s)}</p>`);
+    }
+    return html.join('');
   }
   function detalheFontes(fontes) {
     return `<h3>Fontes</h3>` + fontes.map(f => `<div class="src" data-n="${f.n}"><span class="n">${f.n}</span><b>${esc(f.titulo)}</b>
-      <small>${esc(f.instituicao)} (${esc(f.ano)}) · página ${esc(f.pagina)} do PDF</small><q>“${esc(f.trecho)}”</q>
-      ${f.link ? `<a href="${esc(f.link)}" target="_blank" rel="noopener">abrir a publicação ↗</a>` : ''}</div>`).join('');
+      <small>${esc([f.instituicao, f.ano, f.pagina ? 'página ' + f.pagina + ' do PDF' : f.localizador].filter(Boolean).join(' · '))}</small>
+      ${f.tipo_texto === 'sintese_factual_curada' ? '<small>Síntese da base de doenças</small>' : ''}
+      <q>“${esc(f.trecho)}”</q>
+      ${seguro(f.link_pdf) ? `<a href="${esc(f.link_pdf)}" target="_blank" rel="noopener noreferrer">abrir a página do PDF ↗</a><br>` : ''}
+      ${seguro(f.link) ? `<a href="${esc(f.link)}" target="_blank" rel="noopener">abrir a publicação ↗</a>` : ''}</div>`).join('');
   }
   function mostrarFonte(html, n) {
     detalhe(html);
@@ -505,23 +571,32 @@ ${c.mapa_top3 && c.mapa_top3.length ? `<p>🔥 Mapa de calor (top 3): ${esc(c.ma
     $$(`.src[data-n="${n}"]`).forEach(s => { s.classList.add('hl'); s.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); setTimeout(() => s.classList.remove('hl'), 1800); });
   }
 
-  // Histórico temporário: só na memória desta aba (some ao recarregar ou fechar) e vai junto com cada pergunta
-  const MAX_TROCAS = 5, HISTORICO = [];
+  function janelaClima(p) {
+    if (!p?.dias?.length) return '';
+    const valor = (v, unidade) => v == null ? '—' : `${v.toLocaleString('pt-BR')} ${unidade}`;
+    const titulo = p.periodo === 'historico' ? 'Histórico modelado · últimos 7 dias' : 'Previsão · hoje e próximos 6 dias';
+    const linhas = p.dias.map(d => `<tr><td>${esc(d.data.split('-').reverse().slice(0, 2).join('/'))}</td>
+      <td>${valor(d.min, '°C')} / ${valor(d.max, '°C')}</td><td>${valor(d.chuva_mm, 'mm')}</td></tr>`).join('');
+    return `<div class="txt"><h4>${titulo}</h4><p>${esc(p.local)}</p><div class="tabela"><table>
+      <thead><tr><th>Data</th><th>Mín. / máx.</th><th>Chuva</th></tr></thead><tbody>${linhas}</tbody></table></div>${CREDITO}</div>`;
+  }
   async function perguntar(texto) {
+    if (textoOcupado) return;
+    textoOcupado = true;
     add(`<div class="me">${esc(texto)}</div>`);
     $('#send').disabled = true;
     const parar = typing(['Lendo sua pergunta…', 'Procurando nas publicações…', 'Conferindo as fontes…', 'Escrevendo a resposta…']);
     let resp;
-    try { const [x] = await Promise.all([fetch(API + '/perguntar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto, nome: NOME, local: LOCAL, historico: HISTORICO }) }), sleep(300)]); resp = await x.json(); }
+    try { const [x] = await Promise.all([fetch(API + '/perguntar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto, nome: NOME, local: LOCAL, conversa: CONVERSA }), signal: AbortSignal.timeout(95000) }), sleep(300)]); resp = await x.json(); }
     catch { resp = { aviso: true, resposta: 'Não consegui falar com o servidor. Ele está ligado?' }; }
-    parar(); $('#send').disabled = false;
-    if (resp.aviso) { bot(`<div class="bubble"><div class="warn" style="margin:0">⚠️ ${esc(resp.resposta)}</div></div>`); return; }
-    if (resp.pronto) { HISTORICO.push({ pergunta: texto.slice(0, 500), resposta: String(resp.resposta).slice(0, 800) }); if (HISTORICO.length > MAX_TROCAS) HISTORICO.shift(); }
+    parar(); textoOcupado = false; $('#send').disabled = false;
+    if (resp.aviso || resp.erro) { bot(`<div class="bubble"><div class="warn" style="margin:0">⚠️ ${esc(resp.resposta || resp.erro)}</div></div>`); return; }
+    if (resp.buscar_agronomos) { mostrarBusca(); return; }
     const fontes = resp.fontes || [];
     const html = fontes.length ? detalheFontes(fontes) : '';
     const el = bot(`<div class="bubble">
       <div class="agentes"><span>🌱 agente de Cultivo</span>${fontes.length ? '<span>📚 com fontes</span>' : ''}${resp.usou_clima ? '<span>🌦️ com o clima da sua região</span>' : ''}</div>
-      <div class="txt">${textoParaHtml(resp.resposta)}</div>
+      <div class="txt">${textoParaHtml(resp.resposta)}</div>${janelaClima(resp.previsao)}
       <div class="acoes">${fontes.length ? `<button class="how" type="button">📎 Ver ${fontes.length === 1 ? 'a fonte' : 'as ' + fontes.length + ' fontes'}</button>` : ''}</div></div>`);
     if (html) {
       detalhe(html);

@@ -3,14 +3,16 @@ AquaVita · agente de Cultivo (Gemini + RAG + fluxo ReAct).
 
 O motor (classes AquaVitaRAG e AquaVitaReAct) é o mesmo do caderno AquaVita_Cultivo_1.0,
 copiado sem mudanças. Aqui embaixo só há a parte que liga o agente ao app:
-  - lê a chave do Gemini da variável GEMINI_API_KEY (ou do arquivo chave_gemini.txt ao lado do app);
+  - lê a chave do Gemini da variável GEMINI_API_KEY;
   - carrega a base da pasta base_rag/ (chunks.jsonl, embeddings.npy, configuracao.json);
   - responder_para_app() devolve a resposta com as citações [FONTE: id] trocadas por números e a lista de fontes.
 A chave NUNCA fica escrita no código.
 """
 import json
 from datetime import date as _date
+from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urldefrag
 
 import numpy as np
 
@@ -812,6 +814,7 @@ class AquaVitaReAct(AquaVitaRAG):
         if not self.historico_metricas:
             raise ValueError('Faça ao menos uma consulta antes de exportar as métricas.')
         destino = Path(destino)
+        destino.parent.mkdir(parents=True, exist_ok=True)
         with destino.open('w', newline='', encoding='utf-8-sig') as f:
             escritor = csv.DictWriter(f, fieldnames=list(self.historico_metricas[0]))
             escritor.writeheader()
@@ -821,6 +824,7 @@ class AquaVitaReAct(AquaVitaRAG):
     def salvar_trilha_json(self, destino='saida/AquaVita_ultima_trilha_ReAct.json'):
         """Decisões e observações da última consulta; não contém texto privado da LLM."""
         destino = Path(destino)
+        destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_text(json.dumps(getattr(self, 'ultima_trilha', []),
                                       ensure_ascii=False, indent=2), encoding='utf-8')
         return destino
@@ -831,15 +835,9 @@ class AquaVitaReAct(AquaVitaRAG):
 # ======================================================================
 PASTA_APP = Path(__file__).resolve().parent
 PASTA_BASE = PASTA_APP / "base_rag"
-ARQUIVO_CHAVE = PASTA_APP / "chave_gemini.txt"
-
-
 def ler_chave():
     import os
-    chave = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not chave and ARQUIVO_CHAVE.exists():
-        chave = ARQUIVO_CHAVE.read_text(encoding="utf-8").strip()
-    return chave
+    return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
 VERSAO_AGENTE = "v1.5.1"     # 26/11: o app usa o Agente 1 v1.5.1 (cultivo_v151.py). O motor antigo (AquaVitaReAct) ficou aqui.
@@ -884,6 +882,16 @@ def _cidade_uf(nome_local):
     return f"{m.group(1).strip()}, {m.group(2).upper()}" if m else None
 
 
+@lru_cache(maxsize=1)
+def _pdfs_das_fontes():
+    try:
+        meta = json.loads((PASTA_BASE / "fontes_utilizadas.json").read_text(encoding="utf-8-sig"))
+        return {**{f["id"]: f.get("url_pdf") for f in meta.get("iniciais", [])},
+                **{k: f.get("url_pdf") for k, f in meta.get("adicionais", {}).items()}}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
 def _icone_dia(mm, pct):
     mm = mm if isinstance(mm, (int, float)) and not isinstance(mm, bool) else 0
     pct = pct if isinstance(pct, (int, float)) and not isinstance(pct, bool) else 0
@@ -894,19 +902,22 @@ def _icone_dia(mm, pct):
     return "⛅" if pct >= 20 else "☀️"
 
 
-def _resposta_com_clima(resposta, clima, aviso):
+def _resposta_com_clima(resposta, clima, aviso, periodo="previsao"):
     """26/11: o agente v1.5.1 troca os números de clima escritos pelo Gemini por um aviso (os números certos ficam no
     objeto 'clima', calculados pelo Python). O app tira esses avisos e frases técnicas do texto e devolve os 7 dias
     separados, para a tela desenhar os cartões (ícone, mín/máx, chuva). Devolve (texto, previsao ou None)."""
+    if not isinstance(clima, dict):
+        return resposta, None
     linhas = [l for l in resposta.splitlines() if aviso not in l]
     texto = "\n".join(linhas).replace(aviso, "")
     texto = re.sub(r"\*\*Acumulado previsto[^\n]*", "", texto)                       # total vai no cartão
     texto = re.sub(r"[^.\n]*\b(?:Gemini|soma dos valores)\b[^.\n]*\.?", "", texto)    # nada técnico para o produtor
     texto = re.sub(r"\n{3,}", "\n\n", texto).strip()
-    if not isinstance(clima, dict) or not clima.get("previsao_7_dias"):
+    chave_dias = "ultimos_7_dias" if periodo == "historico" else "previsao_7_dias"
+    if not clima.get(chave_dias):
         return texto, None
     dias = []
-    for d in clima["previsao_7_dias"]:
+    for d in clima[chave_dias]:
         try:
             data = _date.fromisoformat(d["data"])
         except (KeyError, TypeError, ValueError):
@@ -918,31 +929,45 @@ def _resposta_com_clima(resposta, clima, aviso):
     if not dias:
         return texto, None
     previsao = {"local": str(clima.get("localizacao") or "").replace(", Brasil", ""), "dias": dias,
-                "total_mm": clima.get("precipitacao_prevista_7_dias_mm")}
+                "periodo": periodo, "total_mm": clima.get("precipitacao_prevista_7_dias_mm") if periodo == "previsao" else None}
     return texto, previsao
 
 
-def responder_para_app(agente, pergunta, detalhes="", localizacao=None, sistema_cultivo="nao_informado"):
+def responder_para_app(agente, pergunta, detalhes="", localizacao=None, sistema_cultivo="nao_informado",
+                       *, dados_clima=None, conversa=None, analise_visual=None):
     """Chama o Agente 1 v1.5.1 (contrato JSON 1.0) e devolve no formato que a tela usa (texto com selinhos + fontes)."""
     import cultivo_v151
+    from clima import para_cultivo
+    from aquavita.metricas import registrar_metricas
+    localizacao = str(localizacao)[:100] if localizacao else None
+    clima_validado = para_cultivo(dados_clima, localizacao)
     entrada = {"versao_contrato": "1.0", "pergunta": str(pergunta).strip()[:1500],
-               "localizacao": _cidade_uf(localizacao), "sistema_cultivo": sistema_cultivo,
-               "analise_visual": None, "clima": None}
+               "localizacao": localizacao if clima_validado else _cidade_uf(localizacao),
+               "sistema_cultivo": sistema_cultivo, "analise_visual": analise_visual, "clima": clima_validado}
     if len(entrada["pergunta"]) < 3:
         entrada["pergunta"] = (entrada["pergunta"] + " ?").ljust(3, "?")
-    r = agente.responder_json(entrada)
+    r = agente.responder_json(entrada, conversa=conversa)
+    registrar_metricas("cultivo", r["status"], r["metricas"])
     por_id = {c["id"]: c for d in cultivo_v151.INDICES_RAG.values() for c in d["chunks"]}
     ids = [f["id"] for f in r.get("fontes", [])]
     fontes = []
     for n, f in enumerate(r.get("fontes", []), 1):
         t = por_id.get(f["id"], {})
         trecho = re.sub(r"\s+", " ", t.get("texto", "")).strip()
+        pagina, pdf = f.get("pagina_pdf"), _pdfs_das_fontes().get(t.get("fonte_id"))
+        link_pdf = f"{urldefrag(pdf).url}#page={pagina}" if isinstance(pagina, int) and pagina > 0 and str(pdf).startswith("https://") else ""
         fontes.append({"n": n, "titulo": f.get("titulo") or t.get("titulo", "Publicação"),
                        "instituicao": f.get("instituicao") or "", "ano": f.get("ano") or "",
-                       "pagina": f.get("pagina_pdf") or "", "link": f.get("url") or "",
-                       "trecho": (trecho[:220] + "…") if len(trecho) > 220 else trecho})
+                       "pagina": pagina or "", "link": f.get("url") or "", "link_pdf": link_pdf,
+                       "localizador": f.get("localizador") or "", "tipo_texto": f.get("tipo_texto") or "",
+                       "trecho": trecho})
     resposta = _numerar_citacoes(r.get("resposta", ""), ids)
-    resposta, previsao = _resposta_com_clima(resposta, r.get("clima"), cultivo_v151.AVISO_NUMEROS_CLIMA)
+    resposta, previsao = _resposta_com_clima(resposta, r.get("clima"), cultivo_v151.AVISO_NUMEROS_CLIMA,
+                                            cultivo_v151.periodo_clima(pergunta))
+    if previsao and previsao["periodo"] == "previsao" and re.search(r"\b(?:irrig\w*|reg\w*)\b", cultivo_v151.normalizar(pergunta)):
+        resposta += ("\n\nPara ajustar a irrigação, compare os dias com chuva na tabela com a exposição dos vasos "
+                     "ou canteiros. Nos dias mais quentes ou secos, acompanhe de perto a umidade do substrato. "
+                     "Decida a rega depois de verificar a umidade no local.")
     if r.get("recomenda_agronomo") and r.get("status") == "respondido":
         resposta += "\n\n👩‍🌾 Para confirmar um problema na planta, procure um agrônomo."
     return {"pronto": r.get("status") in ("respondido", "saudacao"), "resposta": resposta, "status": r.get("status"),

@@ -230,13 +230,17 @@ def validar_clima_compartilhado(clima: dict, localizacao: str,
     Deve ser chamado apenas com dados de fonte confiável do backend.
     Previsões antigas e cidades diferentes são rejeitadas.
     """
-    cidade, uf = identificar_localizacao(localizacao)
     if not isinstance(clima, dict) or clima.get("consultado") is not True:
         raise ErroClima("Clima compartilhado inválido: esperado objeto com consultado=true.")
-    if clima.get("fonte") != "Open-Meteo" or clima.get("tipo_localizacao") != "cidade_uf":
+    tipo = clima.get("tipo_localizacao")
+    if clima.get("fonte") != "Open-Meteo" or tipo not in {"cidade_uf", "regiao"}:
         raise ErroClima("Clima compartilhado com fonte ou tipo de localização incompatíveis.")
-    nome_esperado = f"{cidade}, {UF_ESTADOS[uf]}"
-    if not normalizar(str(clima.get("localizacao", ""))).startswith(normalizar(nome_esperado)):
+    if tipo == "cidade_uf":
+        cidade, uf = identificar_localizacao(localizacao)
+        nome_esperado = f"{cidade}, {UF_ESTADOS[uf]}, Brasil"
+    else:
+        nome_esperado = localizacao or "Sua região"
+    if normalizar(str(clima.get("localizacao", ""))) != normalizar(nome_esperado):
         raise ErroClima("O clima compartilhado não pertence à cidade/UF informada.")
     anteriores, futuros = clima.get("ultimos_7_dias"), clima.get("previsao_7_dias")
     if not isinstance(anteriores, list) or not isinstance(futuros, list) or len(anteriores) != 7 or len(futuros) != 7:

@@ -14,11 +14,12 @@ Mesma lógica do caderno AquaVita_Folha_Pronto_v4_1.ipynb (rede v4.1):
 Para TROCAR O MODELO: ponha o novo .keras na pasta  modelo/  (o app usa o arquivo mais novo de lá)
 ou rode  python app.py --modelo caminho/do/arquivo.keras
 """
-import os, io, glob, base64, zipfile, warnings
+import os, io, glob, base64, zipfile
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")      # menos mensagens do TensorFlow
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "-1")     # não precisa de GPU
-warnings.filterwarnings("ignore")
+os.environ.setdefault("TF_NUM_INTRAOP_THREADS", "2")
+os.environ.setdefault("TF_NUM_INTEROP_THREADS", "1")
 
 import numpy as np
 from PIL import Image, ImageOps, ImageDraw
@@ -35,6 +36,12 @@ BOA, RUIM = 0, 1
 TAMANHO = (128, 128)
 LIMIAR_CONFIANCA = 0.80
 LADO_MAXIMO_FOTO = 2048          # fotos maiores são reduzidas antes (só para ficar rápido)
+MAX_PIXELS = 20_000_000
+FORMATOS_FOTO = ("JPEG", "PNG", "WEBP", "BMP", "AVIF", "HEIF")
+
+
+class FotoInvalida(ValueError):
+    pass
 
 PASTA_APP = os.path.dirname(os.path.abspath(__file__))
 PASTA_MODELO = os.path.join(PASTA_APP, "modelo")
@@ -281,7 +288,7 @@ def _carregar_pesos_direto(caminho):
         convs = sorted([n for n in grupos if n.startswith("conv2d")], key=lambda n: int(n.split("_")[-1]) if "_" in n else 0)
         denses = sorted([n for n in grupos if n.startswith("dense")], key=lambda n: int(n.split("_")[-1]) if "_" in n else 0)
         alvo = ["conv2d", "conv2d_1", "conv2d_2", "ultima_conv", "dense", "dense_1"]
-        for nome_modelo, nome_h5 in zip(alvo, convs + denses):
+        for nome_modelo, nome_h5 in zip(alvo, convs + denses, strict=True):
             v = grupos[nome_h5]["vars"]
             modelo.get_layer(nome_modelo).set_weights([v["0"][()], v["1"][()]])
     return modelo
@@ -309,8 +316,19 @@ def carregar_modelo(caminho=None):
 # ======================================================================
 def abrir_foto(arquivo):
     """Igual ao treino: gira conforme o celular (EXIF) e fundo transparente vira branco."""
-    im = Image.open(arquivo)
-    im = ImageOps.exif_transpose(im)
+    try:
+        Image.init()
+        formatos = [formato for formato in FORMATOS_FOTO if formato in Image.OPEN]
+        with Image.open(arquivo, formats=formatos) as original:
+            if original.width * original.height > MAX_PIXELS or getattr(original, "is_animated", False):
+                raise FotoInvalida("Use uma foto estática de até 20 megapixels.")
+            if min(original.size) < 32:
+                raise FotoInvalida("Use uma foto com pelo menos 32 pixels de largura e altura.")
+            if original.format == "JPEG":
+                original.draft("RGB", (2 * LADO_MAXIMO_FOTO, 2 * LADO_MAXIMO_FOTO))
+            im = ImageOps.exif_transpose(original)
+    except (OSError, Image.DecompressionBombError, SyntaxError) as erro:
+        raise FotoInvalida("Não consegui abrir essa imagem. Envie uma foto estática em JPG, PNG ou WebP.") from erro
     if im.mode in ("RGBA", "LA", "P"):
         im = im.convert("RGBA")
         fundo = Image.new("RGBA", im.size, (255, 255, 255, 255))
@@ -375,7 +393,7 @@ def decidir(q_inteira, q, fracao_borrada=0.0, pontos=0.0):
 
 def grad_cam(m, arr, classe_idx):
     with tf.GradientTape() as tape:
-        saida_conv, pred = m["modelo_cam"](arr[None], training=False)
+        saida_conv, pred = m["modelo_cam"]([arr[None]], training=False)
         alvo = pred[:, classe_idx]
     grads = tape.gradient(alvo, saida_conv)
     pesos = tf.reduce_mean(grads, axis=(0, 1, 2))
@@ -436,17 +454,26 @@ def _mapa_na_foto(im, caixa, mapa):
     return base
 
 
-def analisar(m, arquivo, com_imagens=True, com_evidencia=False):
+def analisar(m, arquivo, com_imagens=True, com_evidencia=False, da_moldura=False, caixa_moldura=None):
     """com_imagens=False pula o mapa de calor e as imagens (o app do cliente não mostra; fica mais rápido).
     Recebe o caminho ou um arquivo aberto (bytes) da foto e devolve um dicionário pronto para virar JSON."""
-    im = abrir_foto(arquivo)
+    im = arquivo if isinstance(arquivo, Image.Image) else abrir_foto(arquivo)
+    if da_moldura and caixa_moldura:
+        im = im.crop(tuple(round(v * lado) for v, lado in zip(caixa_moldura, im.size * 2)))
     caixas, mascaras = quadrados_de_folha(im)
     lote = np.stack([preparar(im)] + [preparar(im.crop(c)) for c in caixas])
-    q_todos = m["modelo"].predict(lote, verbose=0)[:, RUIM]
+    q_todos = m["modelo"](lote, training=False).numpy()[:, RUIM]
     q_inteira, q = float(q_todos[0]), q_todos[1:]
     borrada = NITIDEZ.get("fracao_borrada", 0.0)
     pontos = pontos_brancos(im)
     classe, conf, i, obs = decidir(q_inteira, q, borrada, pontos)
+    if classe == "folha_boa" and len(q) and q.max() > 0.35:
+        # A regra v4.3 admite recortes intermediários na decisão de folha boa.
+        # Um recorte acima de seu limite de evidência saudável mantém a triagem inconclusiva.
+        classe, i, obs = "incerto", int(q.argmax()), "um recorte apresentou sinal intermediário"
+        conf = float(q[i])
+    if not caixas or (da_moldura and mascaras[0].mean() < 0.30):
+        classe, i, obs = "incerto", None, "pouca folha dentro da moldura" if caixas else "não achei folha"
 
     resultado_imagens = None
     arr = lote[1 + i] if i is not None else lote[0]
@@ -467,12 +494,12 @@ def analisar(m, arquivo, com_imagens=True, com_evidencia=False):
     # 26/11: evidência para o rag_heatmap (só folha_ruim): recorte que decidiu em resolução cheia + Grad-CAM da
     # classe "ruim" nesse recorte + máscara de folha recortada. Não muda a decisão; o app tira isto antes do JSON.
     evidencia = None
-    if com_evidencia and classe == "folha_ruim":
+    if com_evidencia and caixas and (classe == "folha_ruim" or (classe == "incerto" and i is not None)):
         caixa = caixas[i] if i is not None else (0, 0, im.width, im.height)
         cam = mapa if mapa is not None else grad_cam(m, arr, RUIM)
         folha = mascaras[0]
-        esc = folha.shape[1] / im.width
-        x0, y0, x1, y1 = [round(v * esc) for v in caixa]
+        escalas = (folha.shape[1] / im.width, folha.shape[0] / im.height)
+        x0, y0, x1, y1 = [round(v * esc) for v, esc in zip(caixa, escalas * 2)]
         mascara = folha[y0:max(y0 + 1, y1), x0:max(x0 + 1, x1)]
         evidencia = {"recorte": np.asarray(im.convert("RGB").crop(caixa)), "cam": np.asarray(cam, np.float32),
                      "mascara": mascara if mascara.any() else None}
