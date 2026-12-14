@@ -84,8 +84,12 @@ def test_cep_repassa_somente_cidade( monkeypatch):
 
 def test_pdf_real_e_expiracao(servidor):
     client, backend = servidor
+    client.get("/")
+    with client.session_transaction() as sessao:
+        dono = sessao["ident"]
     backend.CASOS["AV-TESTE"] = {
         "id": "AV-TESTE", "criado": datetime(2026, 11, 26, 12), "nome": "Teste sintético",
+        "dono": dono, "expira": backend._agora() + 30,
         "local": "", "foto": "fixture.png", "clima_passado": None,
         "resultado": {"modelo_versao": "v4.1", "regra": "v4.3", "confianca": 0.9,
                       "recorte": {"doentes": 2, "quadrados": 3}}, "hipoteses": None,
@@ -94,4 +98,9 @@ def test_pdf_real_e_expiracao(servidor):
     assert r.status_code == 200
     assert r.mimetype == "application/pdf"
     assert r.data.startswith(b"%PDF-") and len(r.data) > 10_000
+    with backend.app.test_client() as outro:
+        assert outro.get("/relatorio/AV-TESTE").status_code == 404
+        assert outro.get("/agronomos/AV-TESTE").status_code == 404
+    backend.CASOS["AV-TESTE"]["expira"] = backend._agora() - 1
+    assert client.get("/relatorio/AV-TESTE").status_code == 404
     assert client.get("/relatorio/inexistente").status_code == 404

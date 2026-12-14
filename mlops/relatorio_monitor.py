@@ -123,6 +123,8 @@ def main():
     with open(a.referencia, encoding="utf-8") as f:
         ref = json.load(f)["metricas"]
     df = ler_log(a.logs)
+    if df.empty:
+        p.error("Os arquivos não contêm registros de monitoramento.")
     sem = resumo_semanal(df)
     avisos = alertas(df, sem, ref)
     os.makedirs(a.saida, exist_ok=True)
@@ -132,7 +134,8 @@ def main():
              _tabela_md(sem), ""]
     texto += (["## ⚠️ Alertas"] + [f"- {x}" for x in avisos] +
               ["", "Próximo passo: confirmar as fotos incertas com o agrônomo e retreinar (parte 5)."]) if avisos \
-        else ["## ✅ Sem alertas: as fotos continuam parecidas com as do teste."]
+        else ["## Sem alertas nos períodos com amostra suficiente.",
+              f"Os limiares semanais exigem pelo menos {MIN_FOTOS_SEMANA} fotos."]
     with open(os.path.join(a.saida, "relatorio.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(texto) + "\n")
     print("\n".join(texto))

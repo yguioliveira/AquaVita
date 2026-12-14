@@ -26,8 +26,9 @@ import numpy as np
 from PIL import Image
 
 PASTA_APP = os.path.dirname(os.path.abspath(__file__))
-ARQUIVO = os.environ.get("AQUAVITA_MONITOR_ARQUIVO") or os.path.join(PASTA_APP, "logs", "monitor_aquavita.csv")
-LIGADO = os.environ.get("AQUAVITA_MONITOR", "1") != "0"
+ARQUIVO = os.path.abspath(os.environ.get("AQUAVITA_MONITOR_ARQUIVO")
+                          or os.path.join(PASTA_APP, "..", "saida", "monitor_aquavita.csv"))
+LIGADO = os.environ.get("AQUAVITA_MONITOR", "0") == "1"
 COLUNAS = ["dia", "modelo_versao", "regra", "classe_rede", "classe_final", "decidiu", "confianca",
            "maior_chance_doenca", "chance_doenca_foto_inteira", "quadrados", "fracao_borrada",
            "pontos_brancos", "achou_folha", "brilho", "fracao_verde"]
@@ -39,7 +40,7 @@ _TRAVA = threading.Lock()
 def _medidas_da_foto(dados):
     """Brilho médio (0 a 1) e fração verde de uma miniatura 64x64. A foto não é guardada."""
     try:
-        im = Image.open(io.BytesIO(dados)).convert("RGB")
+        im = dados.copy() if isinstance(dados, Image.Image) else Image.open(io.BytesIO(dados)).convert("RGB")
         im.thumbnail((64, 64))
         a = np.asarray(im, dtype=np.float32) / 255.0
         r, g, b = a[..., 0], a[..., 1], a[..., 2]
@@ -81,7 +82,7 @@ def registrar(resultado, dados_da_foto=None):
                 if novo:
                     w.writeheader()
                 w.writerow(linha)
-            if GUARDAR_INCERTAS and dados_da_foto and linha["classe_rede"] == "incerto":
+            if GUARDAR_INCERTAS and isinstance(dados_da_foto, bytes) and linha["classe_rede"] == "incerto":
                 os.makedirs(PASTA_INCERTAS, exist_ok=True)
                 im = Image.open(io.BytesIO(dados_da_foto)).convert("RGB")       # regravar tira o EXIF (GPS, data, celular)
                 im.save(os.path.join(PASTA_INCERTAS, f"incerta_{secrets.token_hex(4)}.jpg"), quality=92)

@@ -19,7 +19,9 @@ Uso no notebook:
     mfa.tabela()                           # todos os treinos lado a lado
     mfa.abrir_painel()                     # tela do MLflow dentro do Colab
 """
-import os, shutil, json, subprocess, time
+import os, shutil, json, subprocess, tempfile, sqlite3
+from pathlib import Path
+from contextlib import closing
 
 import mlflow
 
@@ -37,31 +39,34 @@ def conectar(pasta=None, usar_drive=True):
             pasta = PASTA_DRIVE_PADRAO
         except Exception as erro:
             print(f"ℹ️  Sem Google Drive ({type(erro).__name__}): os registros ficam só nesta sessão; baixe o .zip no fim.")
-    pasta = os.path.abspath(pasta or "/content/AquaVita_mlops" if os.path.isdir("/content") else pasta or "AquaVita_mlops")
-    os.makedirs(os.path.join(pasta, "mlflow_artefatos"), exist_ok=True)
-    db_drive = os.path.join(pasta, "mlflow.db")
-    db_local = "/content/mlflow_local.db" if os.path.isdir("/content") else os.path.abspath("mlflow_local.db")
-    if os.path.abspath(db_drive) != db_local:
-        if os.path.exists(db_drive):
-            shutil.copy2(db_drive, db_local)
-        elif os.path.exists(db_local):
-            os.remove(db_local)
-    _ESTADO.update(pasta=pasta, db_local=db_local, db_drive=db_drive)
-    mlflow.set_tracking_uri(f"sqlite:///{db_local}")
+    pasta = Path(pasta or os.environ.get("AQUAVITA_MLFLOW_DIR") or "saida/AquaVita_mlops").expanduser().resolve()
+    artefatos = pasta / "mlflow_artefatos"
+    artefatos.mkdir(parents=True, exist_ok=True)
+    db_drive = pasta / "mlflow.db"
+    temporario = tempfile.TemporaryDirectory(prefix="aquavita-mlflow-") if pasta.is_relative_to("/content/drive") else None
+    db_local = Path(temporario.name) / "mlflow.db" if temporario else db_drive
+    if temporario and db_drive.exists():
+        shutil.copy2(db_drive, db_local)
+    uri = f"sqlite:///{db_local.as_posix()}"
+    _ESTADO.update(pasta=str(pasta), db_local=db_local, db_drive=db_drive, uri=uri, temporario=temporario)
+    mlflow.set_tracking_uri(uri)
     if mlflow.get_experiment_by_name(EXPERIMENTO) is None:
-        mlflow.create_experiment(EXPERIMENTO, artifact_location="file://" + os.path.join(pasta, "mlflow_artefatos"))
+        mlflow.create_experiment(EXPERIMENTO, artifact_location=artefatos.as_uri())
     mlflow.set_experiment(EXPERIMENTO)
     print(f"✅ MLflow ligado. Registros em: {pasta}")
-    return pasta
+    return str(pasta)
 
 
-def fotos_de_teste(destino="/content/fotos_teste"):
+def fotos_de_teste(destino=None, arquivo_zip=None):
     """As 21 fotos de teste: usa a cópia do Drive (AquaVita_mlops/fotomorangos.zip) ou pede o upload uma vez.
     Ficam só no SEU Drive (privado); nunca vão para o MLflow nem para o GitHub abertas."""
     import zipfile
     pasta = _ESTADO.get("pasta") or "."
-    zip_drive = os.path.join(pasta, "fotomorangos.zip")
+    zip_drive = os.fspath(arquivo_zip or os.path.join(pasta, "fotomorangos.zip"))
+    destino = Path(destino or Path(pasta) / "fotos_teste").resolve()
     if not os.path.exists(zip_drive):
+        if arquivo_zip:
+            raise FileNotFoundError(zip_drive)
         try:
             from google.colab import files
         except Exception:
@@ -74,11 +79,21 @@ def fotos_de_teste(destino="/content/fotos_teste"):
         nome, conteudo = next(iter(enviados.items()))
         with open(zip_drive, "wb") as f:
             f.write(conteudo)
-    os.makedirs(destino, exist_ok=True)
     with zipfile.ZipFile(zip_drive) as z:
+        membros = z.infolist()
+        if len(membros) > 1000 or sum(m.file_size for m in membros) > 250 * 1024 * 1024:
+            raise ValueError("O ZIP de avaliação excede os limites de extração.")
+        for membro in membros:
+            nome = membro.filename.replace("\\", "/")
+            caminho = Path(nome)
+            if caminho.is_absolute() or ".." in caminho.parts or ":" in nome:
+                raise ValueError("O ZIP de avaliação contém um caminho inválido.")
+            if not (destino / caminho).resolve().is_relative_to(destino):
+                raise ValueError("O caminho do arquivo sai do diretório de avaliação.")
+        destino.mkdir(parents=True, exist_ok=True)
         z.extractall(destino)
     print(f"✅ Fotos de teste prontas em {destino}")
-    return destino
+    return str(destino)
 
 
 def novo_treino(nome, tags=None):
@@ -142,17 +157,29 @@ def salvar():
     if not db_local:
         print("Rode conectar() antes.")
         return
-    if os.path.abspath(db_drive) != db_local:
-        shutil.copy2(db_local, db_drive)
-    pasta = _ESTADO["pasta"]
-    if not pasta.startswith("/content/drive"):
-        arq = shutil.make_archive("/content/AquaVita_mlops" if os.path.isdir("/content") else "AquaVita_mlops", "zip", pasta)
+    if db_drive != db_local:
+        with closing(sqlite3.connect(db_local)) as origem, closing(sqlite3.connect(db_drive)) as destino:
+            origem.backup(destino)
+    pasta = Path(_ESTADO["pasta"])
+    if not pasta.is_relative_to("/content/drive"):
+        from zipfile import ZipFile, ZIP_DEFLATED
+        arq = str(pasta.with_name(pasta.name + ".zip"))
+        with tempfile.TemporaryDirectory(prefix="aquavita-backup-") as temporario:
+            copia = Path(temporario) / "mlflow.db"
+            with closing(sqlite3.connect(db_local)) as origem, closing(sqlite3.connect(copia)) as destino:
+                origem.backup(destino)
+            with ZipFile(arq, "w", compression=ZIP_DEFLATED) as pacote:
+                pacote.write(copia, "mlflow.db")
+                for item in (pasta / "mlflow_artefatos").rglob("*"):
+                    if item.is_file() and item.resolve().is_relative_to(pasta):
+                        pacote.write(item, item.relative_to(pasta))
         try:
             from google.colab import files
             files.download(arq)
         except Exception:
             pass
-        print(f"💾 Sem Drive: baixe {arq} (registros do MLflow).")
+        print(f"💾 Registros exportados para {arq}.")
+        return arq
     else:
         print(f"💾 Registros salvos no Drive: {pasta}")
 
@@ -176,15 +203,9 @@ def tabela(colunas=None):
 
 def abrir_painel(porta=5000):
     """Abre a tela do MLflow numa janela do Colab (gráficos, comparação, arquivos)."""
-    subprocess.Popen(["mlflow", "ui", "--backend-store-uri", f"sqlite:///{_ESTADO['db_local']}",
-                      "--port", str(porta), "--host", "127.0.0.1",
-                      # o Colab abre o painel por um endereço próprio (*.googleusercontent.com / *.colab.dev);
-                      # o servidor só escuta dentro da máquina do Colab, então liberar o "Host" aqui é seguro
-                      "--allowed-hosts", "*", "--cors-allowed-origins", "*"],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(8)
-    try:
-        from google.colab import output
-        output.serve_kernel_port_as_window(porta, anchor_text="👉 Abrir o painel do MLflow")
-    except Exception:
-        print(f"Abra http://127.0.0.1:{porta} no navegador.")
+    if "uri" not in _ESTADO:
+        raise RuntimeError("Rode conectar() antes de abrir o painel.")
+    processo = subprocess.Popen(["mlflow", "ui", "--backend-store-uri", _ESTADO["uri"],
+                                 "--port", str(porta), "--host", "127.0.0.1"])
+    print(f"Abra http://127.0.0.1:{porta} quando o MLflow concluir a inicialização.")
+    return processo

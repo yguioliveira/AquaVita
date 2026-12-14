@@ -10,7 +10,7 @@
       "onAutoForward": "notify"
     }
   },
-  "postCreateCommand": "python -m venv .venv && .venv/bin/python -m pip install --upgrade pip && .venv/bin/python -m pip install -r requirements.txt && cp -n .env.example .env",
+  "postCreateCommand": "python -m venv .venv && .venv/bin/python -m pip install -r requirements-linux-py312.lock.txt && .venv/bin/python -m pip check && (test -f .env || cp .env.example .env)",
   "customizations": {
     "vscode": {
       "settings": {

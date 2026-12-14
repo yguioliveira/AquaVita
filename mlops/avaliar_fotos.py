@@ -22,8 +22,16 @@ CLASSES_PREVISTAS = ["folha_boa", "folha_ruim", "incerto"]
 
 
 def ler_rotulos(caminho):
-    with open(caminho, encoding="utf-8") as f:
-        return {l["arquivo"]: l["esperado"] for l in csv.DictReader(f)}
+    with open(caminho, encoding="utf-8-sig", newline="") as f:
+        rotulos = {}
+        for linha in csv.DictReader(f):
+            nome, classe = linha["arquivo"], linha["esperado"]
+            if not nome or nome in rotulos or classe not in ("folha_boa", "folha_ruim"):
+                raise ValueError("Rótulos inválidos ou nomes de foto duplicados.")
+            rotulos[nome] = classe
+        if not rotulos:
+            raise ValueError("O arquivo de rótulos está vazio.")
+        return rotulos
 
 
 def achar_fotos(pasta, rotulos):
@@ -31,7 +39,9 @@ def achar_fotos(pasta, rotulos):
     achadas = {}
     for raiz, _, arquivos in os.walk(pasta):
         for a in arquivos:
-            if a in rotulos and a not in achadas:
+            if a in rotulos:
+                if a in achadas:
+                    raise ValueError(f"Nome de foto ambíguo no dataset: {a}")
                 achadas[a] = os.path.join(raiz, a)
     return achadas
 
@@ -132,6 +142,8 @@ def main():
     p.add_argument("--referencia", default=os.path.join(AQUI, "referencia_v4_3.json"))
     p.add_argument("--saida", default="resultado_teste")
     a = p.parse_args()
+    if not os.path.isdir(a.fotos):
+        p.error("Forneça a pasta com as fotos de teste originais.")
 
     if a.modelo:
         modelos = [a.modelo]
@@ -142,6 +154,9 @@ def main():
             sys.exit("❌ Nenhum .keras na pasta modelo/.")
 
     rotulos = ler_rotulos(a.rotulos)
+    faltando = sorted(set(rotulos) - set(achar_fotos(a.fotos, rotulos)))
+    if faltando:
+        p.error(f"Dataset incompleto ({len(faltando)} fotos ausentes). Nenhuma avaliação foi iniciada.")
     referencia = None
     if a.referencia and os.path.exists(a.referencia):
         with open(a.referencia, encoding="utf-8") as f:

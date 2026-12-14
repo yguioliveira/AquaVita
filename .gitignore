@@ -14,6 +14,16 @@ chave_gemini.txt
 *.log
 saida/
 uploads/
+mlops/logs/
+mlflow.db
+mlflow_local.db
+mlflow_artefatos/
+AquaVita_mlops/
+AquaVita_mlops.zip
+memoria_conversas.jsonl
+fotos_confirmadas/
+resultado_teste/
+relatorio_monitor/
 tmp/
 .DS_Store
 Thumbs.db

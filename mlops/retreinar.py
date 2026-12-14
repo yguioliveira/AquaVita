@@ -40,7 +40,10 @@ def listar(pasta):
 def montar_dados(m, pasta_confirmadas, pasta_fotos_teste=None, limiar_quadrado_ruim=0.5):
     """Devolve (x, y, grupo, relatorio). grupo = índice da foto de origem (para separar validação por foto)."""
     import analise_folha as af
-    proibidas = {md5(p) for p in listar(pasta_fotos_teste)} if pasta_fotos_teste else set()
+    arquivos_teste = listar(pasta_fotos_teste) if pasta_fotos_teste else []
+    if not arquivos_teste:
+        raise ValueError("Indique a pasta de teste original para excluir duplicatas do treino.")
+    proibidas = {md5(p) for p in arquivos_teste}
     x, y, grupo, rel = [], [], [], {"folha_boa": 0, "folha_ruim": 0, "tiradas_por_serem_do_teste": [], "sem_quadrado_ruim": []}
     n_foto = 0
     for classe, rotulo in (("folha_boa", af.BOA), ("folha_ruim", af.RUIM)):
@@ -70,6 +73,8 @@ def montar_dados(m, pasta_confirmadas, pasta_fotos_teste=None, limiar_quadrado_r
 
 def ajuste_fino(caminho_modelo_atual, x, y, grupo, epocas=8, taxa=1e-4, lote=16, semente=42):
     """Treina a cópia da rede atual. Devolve (modelo_novo, history, params)."""
+    if x is None or y is None or grupo is None or set(y) != {0, 1}:
+        raise ValueError("O ajuste fino exige exemplos confirmados das duas classes.")
     import tensorflow as tf
     tf.keras.utils.set_random_seed(semente)
     import analise_folha as af
@@ -82,8 +87,16 @@ def ajuste_fino(caminho_modelo_atual, x, y, grupo, epocas=8, taxa=1e-4, lote=16,
     rng = np.random.default_rng(semente)
     fotos = np.unique(grupo)
     rng.shuffle(fotos)
-    n_val = max(1, len(fotos) // 5) if len(fotos) >= 5 else 0          # 20% das FOTOS para validação
-    val = np.isin(grupo, fotos[:n_val])
+    n_val = len(fotos) // 5
+    validacao = []
+    for foto in fotos:
+        if len(validacao) >= n_val:
+            break
+        candidatas = validacao + [foto]
+        if set(y[~np.isin(grupo, candidatas)]) == {0, 1}:
+            validacao = candidatas
+    n_val = len(validacao)
+    val = np.isin(grupo, validacao)
     contagem = np.bincount(y, minlength=2).astype(float)
     pesos = {k: (len(y) / (2 * contagem[k]) if contagem[k] else 1.0) for k in (0, 1)}    # classes equilibradas
     modelo.compile(optimizer=tf.keras.optimizers.Adam(taxa), loss="sparse_categorical_crossentropy", metrics=["accuracy"])
