@@ -92,6 +92,10 @@ Sem chave, a rede neural, o mapa de calor, a busca lexical de hipóteses, o clim
 
 O servidor escuta somente `127.0.0.1` por padrão. Não há autenticação ou configuração de produção. `--host` existe para um ambiente de demonstração controlado; esta migração não publica um servidor na internet.
 
+## Acesso público opcional
+
+Para demonstrações temporárias, existe integração opcional com ngrok. Consulte [o guia de configuração e segurança](docs/TUNEL_NGROK.md). Não é necessário para executar localmente.
+
 ## Estrutura
 
 | Caminho | Conteúdo |
