@@ -10,7 +10,7 @@ Rotas:
   POST /analisar     recebe a foto (campo "foto": jpg, png ou webp) e devolve a análise em JSON
   POST /perguntar    pergunta de texto -> agente de Cultivo (Gemini + RAG, com fontes)
   POST /clima        {"lat","lon"} | {"cep"} | {"cidade"} -> clima da região + alertas (Open-Meteo, CC BY 4.0)
-  GET  /relatorio/<id>   relatório PDF da folha doente para o agrônomo (relatorio.py; só na memória, 30 últimos)
+  POST /agronomos/buscar {"cidade"} -> contatos públicos de agrônomos da cidade\n  GET  /relatorio/<id>   relatório PDF da folha doente para o agrônomo (relatorio.py; só na memória, 30 últimos)
                      A posição é arredondada (~10 km) e não é salva. Vai em POST para não aparecer no log.
 
 Hipóteses pelo mapa de calor (26/11/2026, rag_heatmap.py do Matheus): quando a v4.3 marca "folha_ruim", o app pega
@@ -34,7 +34,6 @@ from datetime import datetime
 from collections import OrderedDict
 
 from configuracao_local import carregar_ambiente
-
 carregar_ambiente()
 
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
@@ -47,6 +46,10 @@ try:
     import relatorio                         # 26/11: PDF para o agrônomo (precisa do reportlab)
 except Exception as _erro_rel:
     relatorio, _ERRO_REL = None, f"{type(_erro_rel).__name__}: {_erro_rel}"
+try:
+    import agronomos                         # 09/12: agrônomos da região para o PDF (só precisa do requests)
+except Exception:
+    agronomos = None
 try:
     import rag_heatmap                       # 26/11: hipóteses pelo mapa de calor (precisa do opencv)
 except Exception as _erro:                   # sem opencv: o app segue sem as hipóteses
@@ -69,6 +72,108 @@ CASOS, MAX_CASOS, TRAVA_CASOS = OrderedDict(), 30, threading.Lock()
 
 
 # ----------------------------------------------------------------------
+# 04/12: memória das fotos ("caso"). Quando a rede fica em dúvida e pede outra foto, o app guarda um RESUMO da
+# foto (sem a imagem) por até 30 minutos. A foto seguinte enviada pelo botão "Enviar outra foto" chega com o id
+# do caso, e a decisão passa a olhar as fotos juntas. Sem id de caso, tudo funciona exatamente como antes.
+# ----------------------------------------------------------------------
+CASOS_FOTO, TRAVA_CASOS_FOTO = OrderedDict(), threading.Lock()
+VALIDADE_CASO_FOTO = 30 * 60      # segundos
+MAX_CASOS_FOTO = 100              # casos abertos ao mesmo tempo (os mais velhos saem)
+MAX_FOTOS_POR_CASO = 3            # na 3ª foto ainda em dúvida, o app para de pedir foto
+
+
+def _agora():
+    return datetime.now().timestamp()
+
+
+def _ler_caso_foto(ident):
+    """Devolve (id limpo, lista de resumos das fotos anteriores) ou (id, None) se não existe ou venceu."""
+    ident = re.sub(r"[^\w-]", "", str(ident or ""))[:40]
+    if not ident:
+        return None, None
+    with TRAVA_CASOS_FOTO:
+        caso = CASOS_FOTO.get(ident)
+        if caso and _agora() - caso["criado"] > VALIDADE_CASO_FOTO:
+            CASOS_FOTO.pop(ident, None)
+            caso = None
+        return ident, (list(caso["fotos"]) if caso else None)
+
+
+def _guardar_caso_foto(ident, fotos):
+    ident = ident or "F-" + secrets.token_hex(6).upper()
+    with TRAVA_CASOS_FOTO:
+        CASOS_FOTO[ident] = {"criado": _agora(), "fotos": fotos}
+        CASOS_FOTO.move_to_end(ident)
+        while len(CASOS_FOTO) > MAX_CASOS_FOTO:
+            CASOS_FOTO.popitem(last=False)
+    return ident
+
+
+def _apagar_caso_foto(ident):
+    with TRAVA_CASOS_FOTO:
+        CASOS_FOTO.pop(ident, None)
+
+
+def _resumo_foto(r, classe_rede):
+    """O que fica guardado de cada foto: números da rede e a opinião do Gemini, nunca a imagem."""
+    rec = r.get("recorte") or {}
+    n = int(rec.get("quadrados") or 0)
+    fortes = int(rec.get("doentes") or 0)              # quadrados com chance de doença >= 85%
+    # mesma regra da v4.2: com até 3 quadrados, a foto inteira também vota
+    if 0 < n <= analise_folha.POUCOS_QUADRADOS and (rec.get("chance_doenca_foto_inteira") or 0) >= analise_folha.LIMIAR_RUIM_QUADRADO:
+        fortes += 1
+    so = r.get("segunda_opiniao") or {}
+    return {"classe_rede": classe_rede, "classe": r.get("classe"), "fortes": fortes,
+            "maior_chance_doenca": rec.get("maior_chance_doenca"), "gemini": so.get("classe"),
+            "observacao": r.get("observacao", "")}
+
+
+def _juntar_fotos(r, anteriores, atual):
+    """Regra combinada (só roda quando há fotos anteriores do mesmo caso):
+    - a foto atual ainda em dúvida, com 1+ quadrado doente, e somando as fotos dá 2+ quadrados doentes
+      (o mesmo mínimo da regra v4.3) ou o Gemini já tinha visto doença antes -> folha_ruim;
+    - ainda em dúvida na 3ª foto -> para de pedir foto (limite_fotos);
+    - folha_boa ou folha_ruim na foto atual -> mantém a decisão desta foto (o texto lembra a anterior)."""
+    fortes_antes = sum(p["fortes"] for p in anteriores)
+    gemini_doente_antes = any(p.get("gemini") == "folha_ruim" for p in anteriores)
+    r["fotos_juntas"] = len(anteriores) + 1
+    r["fortes_antes"] = fortes_antes
+    if r["classe"] != "incerto":
+        return
+    if atual["fortes"] >= 1 and (fortes_antes + atual["fortes"] >= analise_folha.MIN_QUADRADOS_RUINS or gemini_doente_antes):
+        r.update(classe="folha_ruim", pedir_nova_foto=False, decidiu="rede v4.3 (juntando as fotos)",
+                 confianca=atual.get("maior_chance_doenca") or r.get("confianca"),
+                 observacao=(f"sinal de doença em {r['fotos_juntas']} fotos da mesma folha "
+                             f"({fortes_antes + atual['fortes']} quadrado(s) doentes somando as fotos)"))
+    elif r["fotos_juntas"] >= MAX_FOTOS_POR_CASO:
+        r["pedir_nova_foto"] = False
+        r["limite_fotos"] = True
+
+
+def _texto_com_fotos_anteriores(r):
+    n = r["fotos_juntas"]
+    if r.get("limite_fotos"):
+        r["titulo"] = "Não consegui decidir"
+        r["texto"] = (f"Já olhei {n} fotos desta folha e, mesmo juntando todas, não consegui decidir com segurança. "
+                      "Para não ficar pedindo foto sem fim: mostre a planta a um agrônomo, ou me conte aqui no chat "
+                      "o que você está vendo (cor das manchas, onde aparecem, se são pontinhos brancos).")
+        r["dicas_titulo"] = "O que fazer agora"
+        r["dicas"] = ["Mostre a planta a um agrônomo ou técnico da sua região.",
+                      "Se quiser tentar de novo, use outra folha, de perto e com luz do dia.",
+                      "Descreva no chat o que está vendo nas folhas."]
+    elif r.get("decidiu") == "rede v4.3 (juntando as fotos)":
+        r["texto"] = ("Obrigado pela nova foto. Na foto anterior eu tinha visto uma possível mancha, "
+                      "e nesta ela apareceu de novo. " + r["texto"])
+    elif r["classe"] == "folha_boa" and r.get("fortes_antes"):
+        r["texto"] += (" Na foto anterior eu tinha visto uma possível mancha, mas nesta a folha parece saudável. "
+                       "Se a mancha continuar aparecendo, mande outra foto dela bem de perto.")
+    elif r["classe"] == "incerto":
+        r["texto"] = "Ainda não consegui decidir, mesmo juntando com a foto anterior. " + r["texto"]
+    else:
+        r["texto"] = "Obrigado pela nova foto. " + r["texto"]
+
+
+# ----------------------------------------------------------------------
 # Textos da resposta. Quando o agente de Cultivo entrar, as "dicas" podem vir dele.
 # ----------------------------------------------------------------------
 DICAS_FOTO = [
@@ -76,6 +181,7 @@ DICAS_FOTO = [
     "Use boa luz, de preferência luz do dia, sem sombra forte em cima da folha.",
     "Deixe a folha em foco (toque na tela do celular em cima dela antes de tirar).",
     "Evite morangos, flores e muita terra no fundo.",
+    "Use a moldura do app: encha o quadrado com UMA folha, sem dedos, talos ou outras plantas atrás.",   # 10/12
 ]
 
 
@@ -115,6 +221,14 @@ def montar_mensagem(r):
         r["titulo"] = "Não tenho certeza"
         if not r["achou_folha"]:
             r["texto"] = "Não achei folha nesta foto. Pode me mandar outra, mais de perto?"
+        elif r.get("observacao", "").startswith("pouca folha dentro da moldura"):   # 11/12
+            r["titulo"] = "Enquadre uma folha"
+            r["texto"] = ("Dentro da moldura quase não tem folha: aparecem mais dedos, talos, flores ou terra. "
+                          "Assim eu posso errar. Pode mandar de novo, ajustando a moldura para UMA folha encher o quadrado?")
+        elif r.get("observacao", "").startswith("mancha de outra cor"):     # 10/12: mancha pequena não passa
+            r["texto"] = ("A folha parece quase toda saudável, mas vi uma mancha de outra cor nela (marquei no mapa). "
+                          "Como deixar uma doença passar é pior que um alarme à toa, não vou dizer que está saudável. "
+                          "Pode tirar uma foto bem de perto dessa mancha?")
         elif r.get("observacao", "").startswith("possível mancha"):
             r["texto"] = ("Vi uma possível mancha em um lugar só da foto e não quero dar alarme à toa. "
                           "Pode tirar uma foto de perto dessa folha?")
@@ -137,7 +251,7 @@ def montar_mensagem(r):
 
 AVISOS_SEM_AGENTE = {
     "sem_chave": "O agente de Cultivo está desligado porque falta a chave do Gemini (GEMINI_API_KEY). "
-                 "Veja o README para configurar o arquivo .env. As fotos continuam funcionando. 📷",
+                 "Veja o LEIA-ME para colocar a chave. As fotos continuam funcionando. 📷",
     "sem_base": "O agente de Cultivo está desligado porque a base de documentos (pasta base_rag) não foi encontrada.",
     "sem_biblioteca": "O agente de Cultivo está desligado porque falta a biblioteca google-genai. "
                       "Rode o arquivo de iniciar de novo para instalar.",
@@ -160,7 +274,7 @@ def limpar_nome(nome):
     return re.sub(r"[^\w\s'-]|\d|_", "", str(nome or ""))[:40].strip()
 
 
-def responder_pergunta(texto, local=None, nome=""):
+def responder_pergunta(texto, local=None, nome="", conversa=None):
     if not texto:
         return {"pronto": False, "resposta": "Escreva sua dúvida sobre o cultivo de morangos."}
     if AGENTE is None:
@@ -174,6 +288,8 @@ def responder_pergunta(texto, local=None, nome=""):
             if nome:
                 detalhes = (f"Nome do cliente: {nome} (use o nome ao responder). " + detalhes).strip()
             # 26/11: Agente 1 v1.5.1 (contrato JSON). Ele mesmo consulta o clima pela tool, com 'Cidade, UF'.
+            # 03/12: id da conversa (um por aba do app) -> memória do chat no cultivo_v151.py. A TRAVA_TEXTO garante 1 por vez.
+            AGENTE.conversa_id = re.sub(r"[^\w-]", "", str(conversa or ""))[:64] or None
             saida = cultivo_agente.responder_para_app(AGENTE, texto[:1500], detalhes, localizacao=nome_local)
             return saida
     except Exception as erro:
@@ -218,7 +334,19 @@ def saude():
                    modelo_arquivo=MODELO and MODELO["arquivo"], regra=analise_folha.REGRA, cultivo_ligado=AGENTE is not None,
                    cultivo_motivo=MOTIVO_SEM_AGENTE, segunda_opiniao_ligada=segunda_opiniao.ligado(),
                    segunda_opiniao_motivo=segunda_opiniao.MOTIVO_DESLIGADO,
-                   hipoteses_ligadas=HIPOTESES_MOTIVO is None, hipoteses_motivo=HIPOTESES_MOTIVO)
+                   hipoteses_ligadas=HIPOTESES_MOTIVO is None, hipoteses_motivo=HIPOTESES_MOTIVO,
+                   checar_folha_ligado=bool(CHECAR_FOLHA and segunda_opiniao.ligado()))
+
+
+def _caixa_moldura(texto):
+    """11/12 (v2.2): caixa da moldura dentro da foto enviada, em frações [x0, y0, x1, y1]. None = a foto toda."""
+    try:
+        x0, y0, x1, y1 = [min(1.0, max(0.0, float(v))) for v in json.loads(texto or "null")]
+    except (TypeError, ValueError):
+        return None
+    if x1 - x0 < 0.05 or y1 - y0 < 0.05 or (x0 < 0.01 and y0 < 0.01 and x1 > 0.99 and y1 > 0.99):
+        return None
+    return (x0, y0, x1, y1)
 
 
 @app.post("/analisar")
@@ -233,12 +361,15 @@ def analisar():
         with TRAVA_FOTO:
             dados_da_foto = foto.read()
             resultado = analise_folha.analisar(MODELO, io.BytesIO(dados_da_foto), com_imagens=MOSTRAR_MAPA,
-                                               com_evidencia=HIPOTESES_MOTIVO is None)
+                                               com_evidencia=HIPOTESES_MOTIVO is None,
+                                               da_moldura=request.form.get("moldura") == "1",   # 11/12
+                                               caixa_moldura=_caixa_moldura(request.form.get("moldura_caixa")))
     except Exception as erro:
         app.logger.exception("falha na análise")
         return jsonify(erro="Não consegui abrir essa imagem. Tente outra foto (jpg, png ou webp).",
                        detalhe=str(erro)), 422
     resultado["decidiu"] = "rede v4.3"
+    classe_rede_foto = resultado["classe"]          # 04/12: para a memória das fotos
     rede_incerta = resultado["classe"] == "incerto"
     # Uma chamada só ao Gemini: com CHECAR_FOLHA em toda foto (é folha de morango?), sem ela só quando a rede fica em dúvida.
     if resultado.get("achou_folha") and segunda_opiniao.ligado() and (CHECAR_FOLHA or rede_incerta):
@@ -255,6 +386,23 @@ def analisar():
                 resultado["decidiu"] = "Gemini (rede em dúvida)"
             elif rede_incerta:
                 resultado["decidiu"] = "rede e Gemini em dúvida"
+    # 27/11: a rede sozinha NÃO sabe se é folha de morango (qualquer folha verde passa). Só o Gemini confere,
+    # e só com chave. Quando a conferência não aconteceu, a tela avisa.
+    resultado["folha_conferida"] = bool(CHECAR_FOLHA and resultado.get("segunda_opiniao"))
+    # 04/12: memória das fotos. Junta com as fotos anteriores do mesmo caso e guarda esta se ainda houver dúvida.
+    caso_id, anteriores = _ler_caso_foto(request.form.get("caso"))
+    resumo_foto, novo_caso = _resumo_foto(resultado, classe_rede_foto), None
+    if resultado.get("nao_e_folha"):
+        novo_caso = caso_id if anteriores else None     # foto que não é de morango não conta; o caso continua aberto
+    else:
+        if anteriores:
+            _juntar_fotos(resultado, anteriores, resumo_foto)
+        if resultado["classe"] == "incerto" and resultado.get("pedir_nova_foto"):
+            novo_caso = _guardar_caso_foto(caso_id if anteriores else None, (anteriores or []) + [resumo_foto])
+        elif anteriores:
+            _apagar_caso_foto(caso_id)
+    if novo_caso:
+        resultado["caso"] = novo_caso
     resultado = montar_mensagem(resultado)
     try:
         local = json.loads(request.form.get("local") or "null")
@@ -263,7 +411,9 @@ def analisar():
     if not isinstance(local, dict):
         local = None
     evidencia = resultado.pop("_evidencia", None)
-    if evidencia is not None and resultado["classe"] == "folha_ruim" and not resultado.get("nao_e_folha"):
+    # 04/12: hipóteses só quando a rede decidiu (sozinha ou juntando as fotos), como antes; nunca na decisão do Gemini
+    if (evidencia is not None and resultado["classe"] == "folha_ruim" and not resultado.get("nao_e_folha")
+            and not resultado["decidiu"].startswith("Gemini")):
         try:
             resultado["hipoteses"] = h = hipoteses_da_folha(evidencia)
             if h.get("ha_sinal_visual") and h.get("top3"):
@@ -272,6 +422,8 @@ def analisar():
         except Exception as erro:
             app.logger.exception("falha nas hipóteses do mapa de calor")
             resultado["hipoteses_erro"] = f"Não consegui montar as hipóteses nesta foto ({type(erro).__name__})."
+    if resultado.get("fotos_juntas"):                # 04/12: o texto lembra a foto anterior
+        _texto_com_fotos_anteriores(resultado)
     resultado.pop("quadrados_doentes", None)
     dados_clima, nome_local = clima_seguro(local)
     if dados_clima:
@@ -285,6 +437,7 @@ def analisar():
             while len(CASOS) > MAX_CASOS:
                 CASOS.popitem(last=False)
         resultado["relatorio"] = f"/relatorio/{ident}"
+        threading.Thread(target=_buscar_agronomos, args=(ident,), daemon=True).start()   # adianta a busca enquanto o produtor lê
     return jsonify(resultado)
 
 
@@ -301,6 +454,48 @@ def _clima_passado(nome_local):
         return None
 
 
+def _buscar_agronomos(ident):
+    """09/12: acha agrônomos da cidade (agronomos.py) e guarda no caso. Nunca derruba o app."""
+    caso = CASOS.get(ident)
+    if caso is None or agronomos is None or "agronomos" in caso:
+        return
+    try:
+        cidade_uf = cultivo_agente._cidade_uf(caso["local"])
+        caso["agronomos"] = agronomos.buscar(cidade_uf) if cidade_uf else []
+    except Exception as erro:
+        app.logger.warning("agrônomos indisponíveis: %s", type(erro).__name__)
+        caso["agronomos"] = []
+
+
+@app.post("/agronomos/buscar")
+def buscar_agronomos_cidade():
+    """Busca contatos públicos de agrônomos a partir da cidade informada, mesmo sem uma folha doente."""
+    if agronomos is None:
+        return jsonify(erro="A busca de agrônomos está indisponível neste momento."), 503
+    dados = request.get_json(silent=True) or {}
+    cidade = re.sub(r"[<>\\x00-\\x1f]", "", str(dados.get("cidade") or "")).strip()[:100]
+    if len(cidade) < 2:
+        return jsonify(erro="Informe uma cidade para procurar agrônomos."), 400
+    try:
+        lista = agronomos.buscar(cidade)
+        campos = ("nome", "endereco", "site", "telefone", "telefone_fmt", "whatsapp", "whatsapp_link", "whatsapp_confirmado", "fonte")
+        return jsonify(cidade=cidade, agronomos=[{k: a.get(k) for k in campos} for a in lista])
+    except Exception:
+        app.logger.exception("falha ao buscar agrônomos por cidade")
+        return jsonify(erro="Não consegui buscar agrônomos agora. Tente novamente."), 502
+
+
+@app.get("/agronomos/<ident>")
+def listar_agronomos(ident):
+    """09/12: lista de agrônomos da cidade do caso, para a tela mostrar no cartão da folha doente."""
+    if CASOS.get(ident) is None:
+        return jsonify(erro="Caso não encontrado."), 404
+    _buscar_agronomos(ident)                          # espera a busca em segundo plano, se ainda estiver rodando
+    caso = CASOS.get(ident) or {}
+    campos = ("nome", "endereco", "site", "telefone", "telefone_fmt", "whatsapp", "whatsapp_link", "whatsapp_confirmado", "fonte")
+    return jsonify(cidade=caso.get("local") or "", agronomos=[{k: a.get(k) for k in campos} for a in caso.get("agronomos") or []])
+
+
 @app.get("/relatorio/<ident>")
 def baixar_relatorio(ident):
     caso = CASOS.get(ident)
@@ -308,6 +503,8 @@ def baixar_relatorio(ident):
         return jsonify(erro="Esse relatório expirou (o servidor reiniciou ou já passaram muitas fotos). Mande a foto de novo."), 404
     if "clima_passado" not in caso:
         caso["clima_passado"] = _clima_passado(caso["local"])
+    if "agronomos" not in caso:                       # a busca em segundo plano ainda não guardou: faz agora (ou espera ela)
+        _buscar_agronomos(ident)
     pdf = relatorio.gerar_pdf(caso)
     return send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
                      download_name=f"relatorio_agronomo_{ident}.pdf")
@@ -316,7 +513,8 @@ def baixar_relatorio(ident):
 @app.post("/perguntar")
 def perguntar():
     dados = request.get_json(silent=True) or {}
-    return jsonify(responder_pergunta((dados.get("texto") or "").strip(), dados.get("local"), dados.get("nome")))
+    return jsonify(responder_pergunta((dados.get("texto") or "").strip(), dados.get("local"), dados.get("nome"),
+                                      dados.get("conversa")))
 
 
 @app.post("/clima")
@@ -335,6 +533,17 @@ def rota_clima():
 @app.errorhandler(413)
 def grande_demais(_):
     return jsonify(erro="A foto é grande demais (máximo 25 MB)."), 413
+
+
+@app.errorhandler(Exception)
+def erro_inesperado(erro):
+    """11/12: qualquer erro vira JSON com mensagem em português (antes saía página HTML e o cartão quebrava)."""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(erro, HTTPException):
+        return jsonify(erro=erro.description or erro.name), erro.code
+    app.logger.exception("erro inesperado")
+    return jsonify(erro="Algo deu errado no servidor com essa foto. Tente de novo ou envie outra foto.",
+                   detalhe=type(erro).__name__), 500
 
 
 def ligar_hipoteses():
@@ -385,8 +594,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description="AquaVita · app (fotos + agente de Cultivo)")
     p.add_argument("--modelo", help="caminho do .keras (padrão: o mais novo da pasta modelo/)")
     p.add_argument("--porta", type=int, default=int(os.environ.get("PORT", 8000)))
-    p.add_argument("--host", default=os.environ.get("AQUAVITA_HOST", "127.0.0.1"),
-                   help="interface de rede do servidor (padrão: somente este computador)")
+    p.add_argument("--host", default=os.environ.get("AQUAVITA_HOST", "127.0.0.1"))
     p.add_argument("--sem-navegador", action="store_true", help="não abrir o navegador sozinho")
     p.add_argument("--sem-checar-folha", action="store_true", help="Gemini só nas fotos em dúvida (não confere se é folha)")
     p.add_argument("--sem-mapa", action="store_true", help="não mostrar o mapa de calor (resposta mais leve)")
@@ -395,5 +603,4 @@ if __name__ == "__main__":
     a = p.parse_args()
     MOSTRAR_MAPA = not a.sem_mapa
     CHECAR_FOLHA = not a.sem_checar_folha
-    iniciar(a.modelo, a.porta, not a.sem_navegador, host=a.host,
-            com_segunda_opiniao=not a.sem_segunda_opiniao, com_hipoteses=not a.sem_hipoteses)
+    iniciar(a.modelo, a.porta, not a.sem_navegador, host=a.host, com_segunda_opiniao=not a.sem_segunda_opiniao, com_hipoteses=not a.sem_hipoteses)
