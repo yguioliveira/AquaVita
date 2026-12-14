@@ -143,7 +143,7 @@ Consulte [a validação da migração](docs/VALIDACAO.md) para os resultados efe
 
 ## Créditos e contexto acadêmico
 
-Desenvolvimento coletivo da equipe AquaVita durante a Residência Tecnológica em IA. Guilherme Lima de Oliveira contribuiu com o agente de Cultivo, recuperação de conhecimento e integração de ferramentas. A rede visual e os demais componentes são resultados do trabalho da equipe. O repositório preserva a implementação e a documentação técnica do projeto.
+Desenvolvimento coletivo da equipe AquaVita durante a Residência Tecnológica em IA. Guilherme Lima de Oliveira contribuiu com o agente de Cultivo, recuperação de conhecimento e integração de ferramentas. A rede visual e os demais componentes são resultados do trabalho da equipe. Este repositório consolida a implementação e a documentação técnica para execução independente do Colab.
 
 ## Dados, licenças e limites de uso
 
@@ -151,11 +151,11 @@ Este repositório reúne materiais de origens diferentes; **não concede uma lic
 
 O aplicativo faz triagem e levanta hipóteses; não confirma doenças nem substitui um agrônomo. Relatórios e imagens de casos ficam somente na memória do processo, limitada aos 30 casos mais recentes. Reiniciar o servidor invalida seus links. Os modelos e bases entram no Git porque são pequenos; não há imagens de usuários nem credenciais versionadas.
 
-Os pesos de inferência estão incluídos. Os notebooks de treinamento e materiais experimentais adicionais estão no repositório coletivo vinculado abaixo. Os conjuntos de imagens não são distribuídos nesta versão.
+Os pesos de inferência e as bases necessárias à execução estão incluídos. Os conjuntos de imagens de treinamento não são distribuídos nesta versão; a reprodução integral do treinamento depende dos materiais e permissões dos autores.
 
-## Repositório coletivo e experimentos
+## MLOps e experimentos
 
-O [repositório oficial da equipe](https://github.com/belkiss-lino/aquavita) preserva o histórico acadêmico, os notebooks de treinamento e a documentação da banca. Esta versão de portfólio mantém a execução local e inclui scripts históricos de MLOps em `mlops/` e comparações experimentais em `resultados/`. Esses scripts ainda precisam de validação integrada e dos dados de teste autorizados.
+O AquaVita reúne a aplicação executável localmente, scripts de MLOps em `mlops/` e comparações experimentais em `resultados/`. Esses scripts ainda precisam de validação integrada e dos dados de teste autorizados.
 
 ### Avaliação experimental da rede
 
@@ -163,7 +163,7 @@ A equipe manteve a regra v4.3 com os pesos v4.1 após comparar alternativas. Os 
 
 ### Estado da versão
 
-A sincronização de dezembro incorporou memória conversacional, continuidade de casos e busca de agrônomos. A validação de ponta a ponta dessas alterações, a integração completa do MLOps e a revisão de permissões para publicação permanecem pendentes. Os resultados de novembro acima não devem ser interpretados como testes da versão atual. A release final será definida após essa validação.
+A versão de dezembro incorporou memória conversacional, continuidade de casos e busca de agrônomos. A validação de ponta a ponta dessas alterações, a integração completa do MLOps e a revisão de permissões para publicação permanecem pendentes. Os resultados de novembro acima não devem ser interpretados como testes da versão atual. A release final será definida após essa validação.
 
 ### Codespaces
 
