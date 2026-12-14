@@ -144,3 +144,11 @@ Este repositório reúne materiais de origens diferentes; **não concede uma lic
 O aplicativo faz triagem e levanta hipóteses; não confirma doenças nem substitui um agrônomo. Relatórios e imagens de casos ficam somente na memória do processo, limitada aos 30 casos mais recentes. Reiniciar o servidor invalida seus links. Os modelos e bases entram no Git porque são pequenos; não há imagens de usuários nem credenciais versionadas.
 
 O notebook de treinamento da CNN, o conjunto de imagens de treinamento e os relatórios completos de treino não foram encontrados nos arquivos disponíveis. Os pesos de inferência estão incluídos; esses materiais experimentais podem ser acrescentados depois, quando fornecidos pelos autores.
+
+## Repositório coletivo e experimentos
+
+O [repositório oficial da equipe](https://github.com/belkiss-lino/aquavita) preserva o histórico acadêmico, os notebooks de treinamento e a documentação da banca. Esta versão de portfólio mantém a execução local e inclui scripts históricos de MLOps em `mlops/` e comparações experimentais em `resultados/`. Esses scripts ainda precisam de validação integrada e dos dados de teste autorizados.
+
+### Codespaces
+
+Crie um novo Codespace para usar a configuração Python 3.12. Após a instalação automática, configure a chave Gemini em `.env` e execute `.venv/bin/python app.py --sem-navegador --host 0.0.0.0 --porta 8000`. Abra a porta 8000 pela aba Ports, mantendo-a privada.
