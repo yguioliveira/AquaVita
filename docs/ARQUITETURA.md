@@ -25,12 +25,17 @@ flowchart TD
 | --- | --- | --- |
 | `GET /` | — | Interface HTML |
 | `GET /saude` | — | Disponibilidade do modelo, agente e hipóteses |
+| `GET /prontidao` | — | 200 com modelo carregado, 503 enquanto estiver indisponível |
 | `POST /perguntar` | JSON com `texto`, `local` e `nome` opcionais | Resposta, fontes e clima quando disponíveis |
 | `POST /analisar` | Multipart `foto`; `local` como JSON e `nome` opcionais | Classe, mapa, hipóteses e link do PDF quando aplicável |
 | `POST /clima` | JSON com `cep`, `cidade` ou `lat`/`lon` | Condições, previsão e alertas regionais |
-| `GET /relatorio/<id>` | ID de um caso em memória | PDF, ou 404 após expiração/reinício |
+| `GET /relatorio/<id>` | ID de um caso e cookie da sessão proprietária | PDF, ou 404 por expiração, reinício ou outra sessão |
+| `POST /agronomos/buscar` | JSON com cidade ou cidade e UF | Contatos publicados, estado do provedor e link de busca externa |
+| `GET /agronomos/<id>` | ID de caso e cookie da sessão proprietária | Busca opcional pela cidade do caso |
 
-Uploads acima de 25 MB retornam 413. Formato não aceito retorna 400; imagem que não abre retorna 422. Não há persistência dos casos em banco. Existem travas para processamento visual/textual e cache meteorológico em memória. Este é um servidor local de demonstração, sem garantias de disponibilidade, concorrência de produção ou isolamento multiusuário.
+Uploads acima de 25 MiB de requisição retornam 413. A decodificação aceita somente formatos suportados e fotos estáticas de até 20 megapixels. Um arquivo com extensão incompatível retorna 400, uma foto inválida retorna 422, uma falha de inferência retorna 500 e um modelo indisponível retorna 503. As rotas JSON têm limite de 16 KiB.
+
+A memória de usuário usa um cookie assinado e a conversa pode ter um identificador por aba. O servidor associa cada aba à sessão proprietária e ignora históricos ou laudos enviados pelo navegador como autoridades. Casos visuais e relatórios têm expiração de 30 minutos. O Cultivo usa um histórico de até seis entradas recentes do produtor. A memória fica em um processo Waitress, que limita conexões, uploads e concorrência dos fluxos caros. A implantação em múltiplas réplicas exigiria rever como o estado da sessão é armazenado e roteado.
 
 ## RAG
 

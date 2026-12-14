@@ -1,5 +1,7 @@
 # Validação da migração
 
+Este é o registro histórico de novembro. Consulte o [relatório de validação final](VALIDACAO_FINAL.md) para os resultados da revisão de dezembro.
+
 Executada em 26/11/2026, no Windows com Python 3.12.14, CPU, TensorFlow 2.21.0 e Keras 3.15.1. As demais versões estão no lockfile da raiz. Não equivale a aprovação agronômica ou correção dos achados de produto em `LIMITACOES.md`.
 
 ## Testes offline

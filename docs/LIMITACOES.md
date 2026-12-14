@@ -1,5 +1,7 @@
 # Limitações observadas no AquaVita
 
+Registro histórico da auditoria de novembro. O [relatório da revisão final](VALIDACAO_FINAL.md) identifica os itens corrigidos e os retestes ainda pendentes.
+
 Auditoria da aplicação hospedada em 26/11/2026: 12 perguntas, oito fotos públicas, testes de interface e inspeção do PDF. O relatório completo está em `docs/auditoria-interface/`. Esta migração preserva o comportamento do notebook e não constitui correção desses achados.
 
 1. **Alta:** foto da Embrapa com bordas queimadas por sais recebeu mensagem de folha saudável.

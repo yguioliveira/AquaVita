@@ -14,7 +14,7 @@ Projeto acadêmico desenvolvido em equipe no Challenge 2 da Residência Tecnoló
 - Explicabilidade visual com Grad-CAM e características extraídas com OpenCV.
 - Hipóteses de problemas a partir da base especializada, sem confirmação diagnóstica.
 - Agente de Cultivo v1.5.1 com LangChain, Gemini, ferramentas de RAG e clima.
-- Previsão regional via Open-Meteo e localização via ViaCEP.
+- Previsão e histórico modelado regional via Open-Meteo, com localização por cidade, CEP ou coordenadas.
 - Memória de conversas durante a sessão do servidor e continuidade de casos fotográficos.
 - Busca de contatos públicos de agrônomos por cidade, sem recomendação ou verificação profissional.
 - Relatórios PDF para apoiar o encaminhamento ao agrônomo.
@@ -45,6 +45,7 @@ A migração local de 26/11/2026 registrou **15 testes offline aprovados, 1 igno
 
 - [Arquitetura e API](docs/ARQUITETURA.md)
 - [Validação e evidências](docs/VALIDACAO.md)
+- [Auditoria da revisão de dezembro e checklist de homologação](docs/VALIDACAO_FINAL.md)
 - [Limitações conhecidas](docs/LIMITACOES.md)
 - [Procedência e licenças](docs/LICENCAS_E_DADOS.md)
 
@@ -68,8 +69,8 @@ Recomendado: **Python 3.12 de 64 bits**, Git e conexão para instalar dependênc
 git clone https://github.com/yguioliveira/AquaVita.git
 cd AquaVita
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m pip install -r requirements-windows-py312.lock.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe app.py
 ```
 
@@ -77,11 +78,22 @@ O navegador abre em <http://localhost:8000>. Para parar, pressione **Ctrl+C** na
 
 Também existem `instalar.ps1` e `iniciar.ps1`; os comandos Python acima funcionam sem ativar o ambiente nem mudar a política de execução do PowerShell.
 
-No Linux/macOS com Python 3.12: `python3.12 -m venv .venv`, `.venv/bin/python -m pip install -r requirements.txt`, `cp .env.example .env`, `.venv/bin/python app.py`. Essa plataforma não foi validada nesta migração.
+## Linux e Codespaces
+
+Em Linux x86-64 com Python 3.12, execute a partir do clone.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-linux-py312.lock.txt
+test -f .env || cp .env.example .env
+.venv/bin/python servidor.py
+```
+
+No Codespaces, o Dev Container instala o lockfile automaticamente. Configure as credenciais no ambiente e execute `AQUAVITA_HOST=0.0.0.0 .venv/bin/python servidor.py`. Abra a porta 8000 na aba **Ports** com visibilidade privada. O estado dos testes por plataforma está no [relatório da revisão](docs/VALIDACAO_FINAL.md).
 
 ## Configuração do Gemini
 
-Edite **somente o arquivo local `.env`**, preenchendo `GEMINI_API_KEY`. Não coloque a chave no notebook, na interface, no chat ou no GitHub. O `.gitignore` protege `.env` e o arquivo legado `chave_gemini.txt`.
+Preencha `GEMINI_API_KEY` no `.env` ignorado pelo Git ou no gerenciador de segredos da hospedagem. Variáveis do processo têm precedência sobre o arquivo local.
 
 Sem chave, a rede neural, o mapa de calor, a busca lexical de hipóteses, o clima e o PDF podem funcionar. O chat informa que o agente está desligado. **A checagem de espécie e a segunda opinião Gemini ficam indisponíveis**: não trate o resultado da CNN, sozinha, como confirmação de que uma foto é de morango. Com chave, as perguntas e as imagens que acionam a checagem são enviadas ao Google Gemini. As APIs meteorológicas e ViaCEP precisam de internet, mas não de chave.
 
@@ -94,7 +106,15 @@ Sem chave, a rede neural, o mapa de calor, a busca lexical de hipóteses, o clim
 .\.venv\Scripts\python.exe app.py --sem-segunda-opiniao
 ```
 
-O servidor escuta somente `127.0.0.1` por padrão. Não há autenticação ou configuração de produção. `--host` existe para um ambiente de demonstração controlado; esta migração não publica um servidor na internet.
+## Render
+
+Para validar em um serviço existente, selecione a branch de correção e mantenha o deploy manual. Use `python -m pip install -r requirements-linux-py312.lock.txt` no build e `python servidor.py` no start. Configure `PYTHON_VERSION=3.12.14`, `AQUAVITA_HOST=0.0.0.0` e `/prontidao` como health check. O Waitress usa a porta `PORT` fornecida pelo Render. O [Blueprint](render.yaml) registra esses parâmetros para o plano gratuito. A implantação permanece uma etapa de homologação. [Configuração de serviços web](https://render.com/docs/web-services) · [Versão do Python](https://render.com/docs/python-version)
+
+Configure `AQUAVITA_SECRET_KEY` como segredo aleatório persistente do serviço e mantenha uma instância enquanto usar memória de sessão e casos no processo. `/saude` informa quais componentes foram carregados. `/prontidao` confirma que a CNN está pronta, independentemente de Gemini e do clima. A aplicação usa cookies de sessão e limites locais de uso. A exposição pública de chaves com cota requer também limites no provedor e controle de acesso no perímetro.
+
+## Busca de agrônomos
+
+A busca integrada é opcional. Configure `GOOGLE_MAPS_API_KEY` somente se o projeto já tiver Places API (New) habilitada com faturamento autorizado. Use uma chave separada, restrita à API. Quando o provedor estiver indisponível ou sem configuração, a interface oferece uma busca direta no Maps, acionada pelo usuário. Os resultados são contatos publicados no Maps. O registro profissional deve ser conferido no CREA. [Configuração e cobrança do Google Places](https://developers.google.com/maps/documentation/places/web-service/usage-and-billing/)
 
 ## Acesso público opcional
 
@@ -104,7 +124,7 @@ Para demonstrações temporárias, existe integração opcional com ngrok. Consu
 
 | Caminho | Conteúdo |
 | --- | --- |
-| `app.py` | Backend Flask e rotas de texto, foto, clima, saúde e PDF |
+| `app.py`, `servidor.py` | Backend Flask, rotas e inicialização WSGI |
 | `analise_folha.py`, `modelo/` | CNN treinada, regras e Grad-CAM |
 | `segunda_opiniao.py` | Checagem visual com Gemini |
 | `cultivo_v151.py`, `cultivo_agente.py` | Agente de Cultivo e adaptação para a interface |
@@ -125,7 +145,6 @@ Para demonstrações temporárias, existe integração opcional com ngrok. Consu
 ## Testar
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
@@ -137,9 +156,9 @@ $env:RUN_LIVE_TESTS = "1"
 Remove-Item Env:RUN_LIVE_TESTS
 ```
 
-`requirements-windows-py312.lock.txt` registra todas as versões efetivamente instaladas e testadas no Windows/Python 3.12. Para reproduzir esse ambiente exato, instale esse arquivo em uma nova `.venv`; ele também inclui as dependências de teste.
+Os dois lockfiles para Python 3.12 incluem as dependências de teste. O GitHub Actions usa o lockfile da plataforma e executa a suíte offline em Windows e Linux quando a revisão chega ao GitHub.
 
-Consulte [a validação da migração](docs/VALIDACAO.md) para os resultados efetivamente executados e [as limitações conhecidas](docs/LIMITACOES.md) para os achados da auditoria de interface. Testes passando não significam que esses achados foram corrigidos.
+Consulte [os testes desta revisão](docs/VALIDACAO_FINAL.md), [a validação histórica da migração](docs/VALIDACAO.md) e [as limitações da auditoria anterior](docs/LIMITACOES.md).
 
 ## Créditos e contexto acadêmico
 
@@ -149,13 +168,13 @@ Desenvolvimento coletivo da equipe AquaVita durante a Residência Tecnológica e
 
 Este repositório reúne materiais de origens diferentes; **não concede uma licença aberta única para todo o conteúdo**. A rede contém restrições de uso não comercial identificadas no Colab. A base especializada e as fontes exigem revisão de permissões para redistribuição pública. Veja [LICENCAS_E_DADOS.md](docs/LICENCAS_E_DADOS.md) e os metadados das bases. A configuração gratuita do Open-Meteo e seus termos precisam ser respeitados.
 
-O aplicativo faz triagem e levanta hipóteses; não confirma doenças nem substitui um agrônomo. Relatórios e imagens de casos ficam somente na memória do processo, limitada aos 30 casos mais recentes. Reiniciar o servidor invalida seus links. Os modelos e bases entram no Git porque são pequenos; não há imagens de usuários nem credenciais versionadas.
+O aplicativo faz triagem e levanta hipóteses para avaliação agronômica. Relatórios e imagens processadas ficam em memória por até 30 minutos, com limite de 30 casos, 12 MiB de imagens codificadas e acesso restrito à sessão que os criou. A camada HTTP pode usar arquivos temporários durante uploads maiores. Reiniciar o servidor encerra os casos e o histórico. Com Gemini ativo, o provedor recebe perguntas, contexto recente e, na checagem visual, uma cópia reduzida da imagem sem EXIF. As métricas operacionais guardam contagens e tempos.
 
 Os pesos de inferência e as bases necessárias à execução estão incluídos. Os conjuntos de imagens de treinamento não são distribuídos nesta versão; a reprodução integral do treinamento depende dos materiais e permissões dos autores.
 
 ## MLOps e experimentos
 
-O AquaVita reúne a aplicação executável localmente, scripts de MLOps em `mlops/` e comparações experimentais em `resultados/`. Esses scripts ainda precisam de validação integrada e dos dados de teste autorizados.
+Os scripts de `mlops/` executam avaliação com os rótulos originais, monitoramento opcional e ajuste fino com dados externos autorizados. Consulte [o guia MLOps](docs/MLOPS.md) para instalação, caminhos, execução e procedimentos que dependem dos datasets.
 
 ### Avaliação experimental da rede
 
@@ -163,8 +182,4 @@ A equipe manteve a regra v4.3 com os pesos v4.1 após comparar alternativas. Os 
 
 ### Estado da versão
 
-A versão de dezembro incorporou memória conversacional, continuidade de casos e busca de agrônomos. A validação de ponta a ponta dessas alterações, a integração completa do MLOps e a revisão de permissões para publicação permanecem pendentes. Os resultados de novembro acima não devem ser interpretados como testes da versão atual. A release final será definida após essa validação.
-
-### Codespaces
-
-Crie um novo Codespace para usar a configuração Python 3.12. Após a instalação automática, configure a chave Gemini em `.env` e execute `.venv/bin/python app.py --sem-navegador --host 0.0.0.0 --porta 8000`. Abra a porta 8000 pela aba Ports, mantendo-a privada.
+A branch de revisão recupera o fluxo local de imagens, hipóteses e PDF e passou nos retestes públicos de clima. Gemini e Places com credenciais, execução Linux, Codespaces, o deploy no Render e as permissões de distribuição continuam pendentes para a release. Veja [o parecer e o checklist](docs/VALIDACAO_FINAL.md).
