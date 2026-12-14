@@ -812,7 +812,6 @@ class AquaVitaReAct(AquaVitaRAG):
         if not self.historico_metricas:
             raise ValueError('Faça ao menos uma consulta antes de exportar as métricas.')
         destino = Path(destino)
-        destino.parent.mkdir(parents=True, exist_ok=True)
         with destino.open('w', newline='', encoding='utf-8-sig') as f:
             escritor = csv.DictWriter(f, fieldnames=list(self.historico_metricas[0]))
             escritor.writeheader()
@@ -822,7 +821,6 @@ class AquaVitaReAct(AquaVitaRAG):
     def salvar_trilha_json(self, destino='saida/AquaVita_ultima_trilha_ReAct.json'):
         """Decisões e observações da última consulta; não contém texto privado da LLM."""
         destino = Path(destino)
-        destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_text(json.dumps(getattr(self, 'ultima_trilha', []),
                                       ensure_ascii=False, indent=2), encoding='utf-8')
         return destino
