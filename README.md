@@ -4,7 +4,19 @@ Aplicação de apoio ao cultivo de morangos, migrada do notebook completo execut
 
 Inclui a rede treinada v4.1, regra visual v4.3, Grad-CAM, extração de características com OpenCV, busca de hipóteses, agente de Cultivo v1.5.1 com ferramentas LangChain/Gemini, ViaCEP, Open-Meteo e relatório PDF. Os pesos e os embeddings foram extraídos do notebook, sem novo treinamento ou geração de vetores.
 
-## Rodar no Windows
+## Início rápido (Windows)
+
+Instale Git e Python 3.12 de 64 bits. Com acesso ao repositório, execute:
+
+```powershell
+git clone https://github.com/yguioliveira/AquaVita.git
+cd AquaVita
+.\instalar.bat
+```
+
+O instalador cria o ambiente virtual, instala as versões registradas no lockfile e cria `.env` sem sobrescrever um arquivo existente. Para habilitar o chat, edite `.env` e informe sua própria `GEMINI_API_KEY`. Depois execute `iniciar.bat` e abra http://localhost:8000. Sem chave, as funções locais continuam disponíveis conforme as limitações abaixo.
+
+## Rodar no Windows (instalação manual)
 
 Recomendado: **Python 3.12 de 64 bits**, Git e conexão para instalar dependências. A instalação do TensorFlow é grande; não precisa de GPU, Colab, Node ou túnel público.
 
