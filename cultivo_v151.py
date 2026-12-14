@@ -19,6 +19,39 @@ if str(PASTA_APP) not in sys.path:
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain.agents import create_agent
 from langchain.tools import tool
+from langgraph.checkpoint.memory import InMemorySaver
+
+# 03/12: memória da conversa do chat. Fica só na RAM do servidor (some quando o app ou o Colab reinicia).
+# Cada aba do app manda um id de conversa; sem id, o agente responde como antes (sem memória).
+MEMORIA = InMemorySaver()      # histórico de mensagens de cada conversa (thread_id)
+EVIDENCIAS_CONVERSA = {}       # trechos do RAG já buscados em cada conversa (para validar citações de turnos anteriores)
+# 03/12: log para a equipe acompanhar o que fica na memória (parte 13 do caderno lê este arquivo). Fica só em /content.
+ARQUIVO_LOG_MEMORIA = PASTA_APP / "memoria_conversas.jsonl"
+
+
+def _registrar_memoria(conversa, mensagens):
+    """Grava uma linha com tudo o que está guardado na memória desta conversa. Nunca derruba a resposta."""
+    if os.environ.get("AQUAVITA_LOG_MEMORIA", "").lower() != "true":
+        return
+    try:
+        itens = []
+        for m in mensagens:
+            tipo = getattr(m, "type", "")
+            conteudo = m.content
+            if isinstance(conteudo, list):
+                conteudo = " ".join(str(b.get("text", "")) for b in conteudo if isinstance(b, dict))
+            item = {"tipo": tipo, "texto": str(conteudo or "")[:1500]}
+            if tipo == "ai" and getattr(m, "tool_calls", None):
+                item["chamou"] = [{"ferramenta": t.get("name"), "args": t.get("args")} for t in m.tool_calls]
+            if tipo == "tool":
+                item["ferramenta"] = getattr(m, "name", "") or ""
+            itens.append(item)
+        linha = {"hora": datetime.now().strftime("%H:%M:%S"), "conversa": conversa,
+                 "fontes_guardadas": len(EVIDENCIAS_CONVERSA.get(conversa, {})), "memoria": itens}
+        with open(ARQUIVO_LOG_MEMORIA, "a", encoding="utf-8") as f:
+            f.write(json.dumps(linha, ensure_ascii=False, default=str) + "\n")
+    except Exception:
+        pass
 
 MODELO = os.environ.get("AQUAVITA_GEMINI_MODEL", "gemini-3.5-flash-lite")
 llm = None
@@ -462,7 +495,11 @@ class AgenteCultivoTools:
             entrada = {"pergunta": entrada, **dados}
         e = validar_entrada(entrada)
         inicio = time.perf_counter()
-        eventos, evidencias, buscas = [], {}, []
+        # 03/12: id da conversa vem do app (self.conversa_id); sem id = comportamento antigo, sem memória.
+        conversa = getattr(self, "conversa_id", None)
+        eventos, buscas = [], []
+        evidencias = EVIDENCIAS_CONVERSA.setdefault(conversa, {}) if conversa else {}
+        _evidencias_antes = len(evidencias)     # a métrica chunks_recuperados continua contando só esta pergunta
         chamadas_clima, climate_data, erro_clima = [], None, None
         embeddings_feitos = 0
         consultas_http_clima = 0
@@ -494,7 +531,7 @@ class AgenteCultivoTools:
                         "chamadas_llm": sum(getattr(x,"type", "")=="ai" for x in msg),
                         "chamadas_embedding": embeddings_feitos,
                         "buscas_rag": len(buscas), "chamadas_clima": len(chamadas_clima),
-                        "chunks_recuperados": len(evidencias),
+                        "chunks_recuperados": len(evidencias) - _evidencias_antes,
                         "consultas_http_clima": consultas_http_clima,
                         "tentativas_ia": tentativas_ia,
                         "tokens_entrada": sum(u.get("input_tokens",0) or 0 for u in uso),
@@ -659,6 +696,7 @@ class AgenteCultivoTools:
             model=llm,
             tools=[consultar_rag, consultar_clima],
             system_prompt=DIRETRIZES,
+            checkpointer=MEMORIA if conversa else None,     # 03/12: memória da conversa
         )
         entrada_para_modelo = e.model_dump(mode="json", exclude={"clima"})
         entrada_para_modelo["clima_precarregado_disponivel"] = bool(e.clima is not None)
@@ -678,7 +716,8 @@ class AgenteCultivoTools:
             try:
                 saida = agente_langchain.invoke(
                     {"messages": [HumanMessage(content=texto)]},
-                    config={"recursion_limit": 12},
+                    config={"recursion_limit": 12,
+                            **({"configurable": {"thread_id": conversa}} if conversa else {})},
                 )
                 break
             except Exception as exc:
@@ -701,6 +740,11 @@ class AgenteCultivoTools:
                 registrar("aguardar_retry_gemini", segundos=espera)
                 time.sleep(espera)
         mensagens = saida.get("messages", [])
+        if conversa:   # 03/12: com memória, "messages" traz a conversa toda; métricas e resposta usam só esta pergunta
+            _registrar_memoria(conversa, mensagens)      # 03/12: log da memória (parte 13)
+            humanas = [i for i, m in enumerate(mensagens) if getattr(m, "type", "") == "human"]
+            if humanas:
+                mensagens = mensagens[humanas[-1]:]
         if not mensagens or getattr(mensagens[-1], "type", "") != "ai":
             raise RuntimeError("O Gemini não devolveu mensagem final válida.")
         bruto = mensagens[-1].content
@@ -794,3 +838,4 @@ class AgenteCultivoTools:
         if e.analise_visual is not None and citados:
             resposta_texto += "\n\nAs possibilidades apresentadas são hipóteses preliminares para investigação, não diagnóstico confirmado. Procure avaliação agronômica."
         return finalizar("respondido", resposta_texto, ids=citados, mensagens=mensagens)
+
