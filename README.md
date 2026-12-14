@@ -15,6 +15,8 @@ Projeto acadêmico desenvolvido em equipe no Challenge 2 da Residência Tecnoló
 - Hipóteses de problemas a partir da base especializada, sem confirmação diagnóstica.
 - Agente de Cultivo v1.5.1 com LangChain, Gemini, ferramentas de RAG e clima.
 - Previsão regional via Open-Meteo e localização via ViaCEP.
+- Memória de conversas durante a sessão do servidor e continuidade de casos fotográficos.
+- Busca de contatos públicos de agrônomos por cidade, sem recomendação ou verificação profissional.
 - Relatórios PDF para apoiar o encaminhamento ao agrônomo.
 
 ## Arquitetura
@@ -30,6 +32,8 @@ flowchart TD
     CNN --> CAM[Grad-CAM e OpenCV]
     CAM --> HIP[Hipóteses]
     API --> VIS[Checagem visual Gemini]
+    AG --> MEM[Memória de conversa]
+    API --> AGR[Busca de agrônomos]
     API --> PDF[Relatório PDF]
 ```
 
@@ -112,6 +116,10 @@ Para demonstrações temporárias, existe integração opcional com ngrok. Consu
 | `relatorio.py`, `relatorio_arquivos/` | PDF, logo e fontes |
 | `notebooks/` | Notebook completo original e geradores disponíveis |
 | `tests/` | Testes offline e consulta real opcional aos serviços públicos |
+| `agronomos.py` | Busca de contatos públicos de profissionais |
+| `mlops/` | Scripts de avaliação, monitoramento e retreinamento |
+| `resultados/` | Comparações experimentais da equipe |
+| `.devcontainer/` | Ambiente Python 3.12 para Codespaces |
 | `docs/` | Arquitetura, migração, origem dos arquivos e validação |
 
 ## Testar
@@ -143,11 +151,19 @@ Este repositório reúne materiais de origens diferentes; **não concede uma lic
 
 O aplicativo faz triagem e levanta hipóteses; não confirma doenças nem substitui um agrônomo. Relatórios e imagens de casos ficam somente na memória do processo, limitada aos 30 casos mais recentes. Reiniciar o servidor invalida seus links. Os modelos e bases entram no Git porque são pequenos; não há imagens de usuários nem credenciais versionadas.
 
-O notebook de treinamento da CNN, o conjunto de imagens de treinamento e os relatórios completos de treino não foram encontrados nos arquivos disponíveis. Os pesos de inferência estão incluídos; esses materiais experimentais podem ser acrescentados depois, quando fornecidos pelos autores.
+Os pesos de inferência estão incluídos. Os notebooks de treinamento e materiais experimentais adicionais estão no repositório coletivo vinculado abaixo. Os conjuntos de imagens não são distribuídos nesta versão.
 
 ## Repositório coletivo e experimentos
 
 O [repositório oficial da equipe](https://github.com/belkiss-lino/aquavita) preserva o histórico acadêmico, os notebooks de treinamento e a documentação da banca. Esta versão de portfólio mantém a execução local e inclui scripts históricos de MLOps em `mlops/` e comparações experimentais em `resultados/`. Esses scripts ainda precisam de validação integrada e dos dados de teste autorizados.
+
+### Avaliação experimental da rede
+
+A equipe manteve a regra v4.3 com os pesos v4.1 após comparar alternativas. Os resultados históricos, incluindo os compromissos entre respostas inconclusivas e falsos negativos, estão documentados nas comparações [v4.4](resultados/resultados_v4_4/comparacao_v4_3_x_v4_4.md), [v4.5](resultados/resultados_v4_5/comparacao_v4_5.md) e [v5](resultados/resultados_v5/comparacao_v5_v4_3.md). Não constituem validação independente nem garantia de desempenho em campo.
+
+### Estado da versão
+
+A sincronização de dezembro incorporou memória conversacional, continuidade de casos e busca de agrônomos. A validação de ponta a ponta dessas alterações, a integração completa do MLOps e a revisão de permissões para publicação permanecem pendentes. Os resultados de novembro acima não devem ser interpretados como testes da versão atual. A release final será definida após essa validação.
 
 ### Codespaces
 
