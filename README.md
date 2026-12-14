@@ -1,8 +1,48 @@
 # AquaVita 🍓
 
-Aplicação de apoio ao cultivo de morangos, migrada do notebook completo executado em 26/11/2026 para um **backend Python local**, com interface servida pelo Flask.
+**Inteligência artificial aplicada à triagem visual e ao apoio ao cultivo de morangos.**
 
-Inclui a rede treinada v4.1, regra visual v4.3, Grad-CAM, extração de características com OpenCV, busca de hipóteses, agente de Cultivo v1.5.1 com ferramentas LangChain/Gemini, ViaCEP, Open-Meteo e relatório PDF. Os pesos e os embeddings foram extraídos do notebook, sem novo treinamento ou geração de vetores.
+Projeto acadêmico desenvolvido em equipe no Challenge 2 da Residência Tecnológica em IA — Instituto Eldorado e PUC-Campinas. O protótipo combina visão computacional, agentes com ferramentas, recuperação de conhecimento (RAG) e dados meteorológicos para apoiar decisões do produtor.
+
+> Protótipo acadêmico de apoio à decisão, não um diagnóstico agronômico ou serviço de produção.
+
+![Interface do AquaVita em execução local](docs/validacao-local.jpg)
+
+## Funcionalidades
+
+- Triagem de folhas saudáveis e não saudáveis com CNN treinada pela equipe (v4.1).
+- Explicabilidade visual com Grad-CAM e características extraídas com OpenCV.
+- Hipóteses de problemas a partir da base especializada, sem confirmação diagnóstica.
+- Agente de Cultivo v1.5.1 com LangChain, Gemini, ferramentas de RAG e clima.
+- Previsão regional via Open-Meteo e localização via ViaCEP.
+- Relatórios PDF para apoiar o encaminhamento ao agrônomo.
+
+## Arquitetura
+
+```mermaid
+flowchart TD
+    UI[Interface web] --> API[Flask]
+    API -->|Pergunta| AG[Agente de Cultivo]
+    AG --> RAG[RAG: 73 trechos gerais e 21 especializados]
+    AG --> GEM[Gemini]
+    AG --> CLI[Open-Meteo]
+    API -->|Foto| CNN[CNN v4.1]
+    CNN --> CAM[Grad-CAM e OpenCV]
+    CAM --> HIP[Hipóteses]
+    API --> VIS[Checagem visual Gemini]
+    API --> PDF[Relatório PDF]
+```
+
+**Stack:** Python, Flask, TensorFlow, Keras, OpenCV, NumPy, LangChain, Gemini, HTML, CSS, JavaScript e ReportLab.
+
+## Evidências técnicas
+
+A migração local de 26/11/2026 registrou **15 testes offline aprovados, 1 ignorado e 1 teste real de serviços públicos aprovado**. Os pesos treinados e os embeddings foram preservados, sem retreinamento. Esses resultados não medem acurácia diagnóstica nem representam uma nova execução da suíte.
+
+- [Arquitetura e API](docs/ARQUITETURA.md)
+- [Validação e evidências](docs/VALIDACAO.md)
+- [Limitações conhecidas](docs/LIMITACOES.md)
+- [Procedência e licenças](docs/LICENCAS_E_DADOS.md)
 
 ## Início rápido (Windows)
 
@@ -88,6 +128,10 @@ Remove-Item Env:RUN_LIVE_TESTS
 `requirements-windows-py312.lock.txt` registra todas as versões efetivamente instaladas e testadas no Windows/Python 3.12. Para reproduzir esse ambiente exato, instale esse arquivo em uma nova `.venv`; ele também inclui as dependências de teste.
 
 Consulte [a validação da migração](docs/VALIDACAO.md) para os resultados efetivamente executados e [as limitações conhecidas](docs/LIMITACOES.md) para os achados da auditoria de interface. Testes passando não significam que esses achados foram corrigidos.
+
+## Créditos e contexto acadêmico
+
+Desenvolvimento coletivo da equipe AquaVita durante a Residência Tecnológica em IA. Guilherme Lima de Oliveira contribuiu com o agente de Cultivo, recuperação de conhecimento e integração de ferramentas. A rede visual e os demais componentes são resultados do trabalho da equipe. O repositório preserva a implementação e a documentação técnica do projeto.
 
 ## Dados, licenças e limites de uso
 
