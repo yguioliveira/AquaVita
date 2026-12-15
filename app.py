@@ -31,6 +31,7 @@ Regra das fotos: a v4.3 roda primeiro. O Gemini, quando configurado, confere a e
 uma segunda opinião. Para desligar: python app.py --sem-segunda-opiniao
 """
 import io, os, re, json, secrets, argparse, threading, webbrowser, base64
+import numpy as np
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from collections import OrderedDict
@@ -276,11 +277,11 @@ def _texto_com_fotos_anteriores(r):
 # Textos da resposta. Quando o agente de Cultivo entrar, as "dicas" podem vir dele.
 # ----------------------------------------------------------------------
 DICAS_FOTO = [
-    "Chegue mais perto: uma ou duas folhas ocupando quase toda a foto.",
+    "Chegue mais perto: enquadre uma folha ocupando quase toda a foto, com as bordas visíveis.",
     "Use boa luz, de preferência luz do dia, sem sombra forte em cima da folha.",
     "Deixe a folha em foco (toque na tela do celular em cima dela antes de tirar).",
     "Evite morangos, flores e muita terra no fundo.",
-    "Use a moldura do app: encha o quadrado com UMA folha, sem dedos, talos ou outras plantas atrás.",   # 10/12
+    "Se houver uma moldura na captura, enquadre uma folha inteira, sem dedos ou outras plantas à frente.",
 ]
 
 
@@ -398,39 +399,84 @@ def limpar_nome(nome):
     return re.sub(r"[^\w\s'-]|\d|_", "", str(nome or ""))[:40].strip()
 
 
-def responder_pergunta(texto, local=None, nome="", conversa=None):
+def _resumos_visuais(conversa):
+    with TRAVA_VISUAIS:
+        return [(ident, resumo) for (dono, ident), (criado, resumo) in reversed(VISUAIS.items())
+                if dono == conversa and _agora() - criado <= VALIDADE_CASO_FOTO]
+
+
+def _contexto_visual(texto, conversa, analise_id):
+    consulta = cultivo_agente.sem_acentos(texto.lower())
+    pedido_visual = re.search(r"\b(fotos?|image[mn]s?|triagem|(?:ultima|anterior|essa|esta) folha|folha (?:anterior|que enviei))\b", consulta)
+    if not pedido_visual and not analise_id:
+        return None, None
+    resumos = _resumos_visuais(conversa)
+    analise = next((resumo for ident, resumo in resumos if ident == analise_id), None) if analise_id else None
+    compara = bool(re.search(r"\b(compar\w*|mesm[oa]s?|diferenc\w*|semelh\w*)\b", consulta)
+                   and re.search(r"\b(anterior|duas|entre|outra)\b", consulta))
+    if analise is None and not analise_id and resumos:
+        pos = 1 if not compara and "anterior" in consulta and "ultima" not in consulta else 0
+        analise = resumos[pos][1] if len(resumos) > pos else None
+    if analise is None:
+        if analise_id or re.search(r"\b(ultima|anterior|enviei|observou|essa|esta)\b", consulta):
+            return None, {"pronto": True, "status": "sem_analise",
+                          "resposta": "Essa análise não está disponível nesta conversa. Envie uma foto para começar."}
+        return None, None
+    if compara:
+        posicao = next(i for i, (_, resumo) in enumerate(resumos) if resumo is analise)
+        if posicao + 1 >= len(resumos):
+            return None, {"pronto": True, "status": "sem_analise", "resposta": "Não há uma análise anterior disponível para comparar."}
+        anterior = resumos[posicao + 1][1]
+        comuns = sorted(set(analise["sinais"]) & set(anterior["sinais"]))
+        aviso = ("São fotos de casos distintos. A comparação descreve os registros, sem presumir a mesma planta."
+                 if analise["caso"] != anterior["caso"] else
+                 "As fotos estão no mesmo caso. A comparação descreve os sinais registrados, sem confirmar uma causa.")
+        texto = "\n\n".join((
+            aviso,
+            "Análise selecionada — " + " ".join(analise["observacoes"]),
+            "Análise anterior — " + " ".join(anterior["observacoes"]),
+            "Sinais registrados nas duas — " + ", ".join(comuns) + "." if comuns else "Os registros não mostram sinais descritivos em comum.",
+        ))
+        return None, {"pronto": True, "status": "comparacao_visual", "resposta": texto}
+    contexto = {k: analise[k] for k in ("observacoes", "hipoteses", "diagnostico_confirmado")}
+    return contexto, None
+
+
+def responder_pergunta(texto, local=None, nome="", conversa=None, analise_id=None):
     if not texto:
         return {"pronto": False, "resposta": "Escreva sua dúvida sobre o cultivo de morangos."}
     if not TRAVA_TEXTO.acquire(blocking=False):
         return {"pronto": False, "aviso": True, "resposta": "O agente está atendendo outra consulta. Tente novamente em instantes."}
     try:
         from cultivo_v151 import requer_clima, normalizar
-        consulta = normalizar(texto)
         usa_clima = requer_clima(texto)
         dados_clima, nome_local = clima_seguro(local) if usa_clima and local else (None, None)
         if local and usa_clima and dados_clima is None:
             return {"pronto": False, "aviso": True, "status": "clima_indisponivel",
                     "resposta": "Não consegui obter o clima desta região. Confira sua localização na aba Clima ou tente novamente."}
-        analise = None
-        if re.search(r"\b(fotos?|image[mn]s?|triagem)\b", consulta):
-            with TRAVA_VISUAIS:
-                item = VISUAIS.get(conversa)
-                if item and _agora() - item[0] <= VALIDADE_CASO_FOTO:
-                    analise = item[1]
-            if re.search(r"\b(ultima|anterior|enviei|observou)\b", consulta):
-                if analise is None:
-                    return {"pronto": True, "status": "sem_analise", "resposta": "Ainda não há uma análise de foto disponível nesta conversa. Envie uma folha para começar."}
-                if re.search(r"\b(observou|encontrou|viu)\b", consulta) and not re.search(r"\b(como|tratar|causa|doenca|manejo|devo)\b", consulta):
-                    return {"pronto": True, "status": "observacoes_visuais",
-                            "resposta": "Na última análise concluída, a triagem registrou:\n\n" +
-                            "\n".join(f"- {item}" for item in analise["observacoes"])}
+        analise, resposta_visual = _contexto_visual(texto, conversa, analise_id)
+        if resposta_visual:
+            return resposta_visual
+        observacoes = ("A triagem da foto registrou:\n\n" +
+                       "\n".join(f"- {item}" for item in analise["observacoes"])) if analise else ""
+        consulta = normalizar(texto)
+        if analise and re.search(r"\bhipoteses?\b", consulta) and analise["hipoteses"]:
+            observacoes += "\n\nHipóteses registradas para investigação:\n" + "\n".join(
+                f"- {nome}" for nome in analise["hipoteses"])
+        if analise and not re.search(r"\b(como (?:cuid\w*|control\w*|trat\w*)|tratar|causas?|doencas?|manejo|devo|orient\w*|recomend\w*)\b", consulta):
+            return {"pronto": True, "status": "observacoes_visuais", "resposta": observacoes}
         if AGENTE is None:
+            if analise:
+                return {"pronto": True, "status": "observacoes_visuais", "resposta": observacoes}
             return {"pronto": False, "aviso": True, "resposta": AVISOS_SEM_AGENTE.get(
                 MOTIVO_SEM_AGENTE, "O agente de Cultivo está indisponível. Tente novamente mais tarde.")}
-        return cultivo_agente.responder_para_app(
+        resposta = cultivo_agente.responder_para_app(
             AGENTE, texto, localizacao=nome_local, dados_clima=dados_clima,
             conversa=conversa, analise_visual=analise,
         )
+        if analise:
+            resposta["resposta"] = observacoes + "\n\n" + resposta["resposta"]
+        return resposta
     except Exception as erro:
         app.logger.warning("cultivo etapa=resposta erro=%s", type(erro).__name__)
         msg = str(erro)
@@ -448,12 +494,16 @@ def responder_pergunta(texto, local=None, nome="", conversa=None):
 # ----------------------------------------------------------------------
 # Hipóteses pelo mapa de calor (rag_heatmap.py), só para folha_ruim
 # ----------------------------------------------------------------------
-def hipoteses_da_folha(evidencia):
+def hipoteses_da_folha(evidencia, imagem, sinais_visual):
     """Recorte que decidiu + Grad-CAM + máscara -> rag_heatmap.analisar_folha_ruim (top 3 na base de doenças)."""
-    saida = rag_heatmap.analisar_folha_ruim(evidencia["recorte"], evidencia["cam"], PASTA_BASE_DOENCAS,
-                                            mascara_folha=evidencia.get("mascara"), base=BASE_DOENCAS,
-                                            chave_api=cultivo_agente.ler_chave() or None)
-    return saida
+    recorte = None
+    if evidencia:
+        with imagem.crop(evidencia["caixa"]) as recorte_im:
+            recorte_im.thumbnail((768, 768))
+            recorte = np.asarray(recorte_im)
+    return rag_heatmap.analisar_folha_ruim(recorte, (evidencia or {}).get("cam"), PASTA_BASE_DOENCAS,
+                                          mascara_folha=(evidencia or {}).get("mascara"), base=BASE_DOENCAS,
+                                          chave_api=cultivo_agente.ler_chave() or None, sinais_visual=sinais_visual)
 
 
 # ----------------------------------------------------------------------
@@ -524,34 +574,59 @@ def _analisar_foto():
         return jsonify(erro="Tipo de arquivo não aceito. Use JPG, PNG ou WebP."), 400
     if MODELO is None:
         return jsonify(erro="O modelo visual está indisponível. Tente novamente em instantes.", codigo="modelo_indisponivel"), 503
+    trace = secrets.token_hex(6)
+
+    def registrar(etapa, inicio, estado, quantidade=None, *, ms=None):
+        app.logger.info("visual fluxo=%s etapa=%s estado=%s ms=%.1f hipoteses=%s memoria=%s",
+                        trace, etapa, estado, ms if ms is not None else (time.perf_counter() - inicio) * 1000,
+                        quantidade if quantidade is not None else "-", MEMORIA.medida() if MEMORIA else {})
+
+    inicio_cnn = time.perf_counter()
     try:
         imagem = analise_folha.abrir_foto(foto.stream, cabe=MEMORIA.cabe if MEMORIA else None)
     except analise_folha.FotoSemMargem:
+        registrar("validacao_preparo", inicio_cnn, "sem_margem")
         return (jsonify(erro="Esta foto precisa de mais espaço para ser analisada agora. Tente uma versão menor.",
                         codigo="capacidade_foto"), 503, {"Retry-After": "5"})
     except analise_folha.FotoInvalida as erro:
+        registrar("validacao_preparo", inicio_cnn, "invalida")
         return jsonify(erro=str(erro), codigo="foto_invalida"), 422
+    finally:
+        foto.close()
     moldura = request.form.get("moldura") == "1"
     caixa = _caixa_moldura(request.form.get("moldura_caixa")) if moldura else None
     if caixa:
         recorte = imagem.crop(tuple(round(v * lado) for v, lado in zip(caixa, imagem.size * 2)))
         imagem.close()
         imagem = recorte
+    registrar("validacao_preparo", inicio_cnn, "ok")
+    inicio_cnn = time.perf_counter()
     try:
         resultado = analise_folha.analisar(MODELO, imagem, com_imagens=MOSTRAR_MAPA,
                                            com_evidencia=HIPOTESES_MOTIVO is None, da_moldura=moldura)
     except Exception as erro:
-        app.logger.error("visual etapa=inferencia erro=%s", type(erro).__name__)
+        imagem.close()
+        registrar("cnn", inicio_cnn, f"falha_{type(erro).__name__}")
         return jsonify(erro="A foto abriu, mas a análise não pôde ser concluída. Tente novamente.",
                        codigo="falha_inferencia"), 500
     resultado["decidiu"] = "rede v4.3"
     classe_rede_foto = resultado["classe"]          # 04/12: para a memória das fotos
     resultado["classe_rede"] = classe_rede_foto
+    tempos = resultado.pop("_tempos", {})
+    registrar("preprocessamento", inicio_cnn, "ok", ms=tempos.get("preprocessamento"))
+    registrar("cnn", inicio_cnn, classe_rede_foto, ms=tempos.get("cnn"))
+    registrar("gradcam", inicio_cnn, "ok" if resultado.get("imagens") or tempos.get("gradcam") else "nao_aplicavel",
+              ms=tempos.get("gradcam", 0))
     rede_incerta = resultado["classe"] == "incerto"
-    # Uma chamada só ao Gemini: com CHECAR_FOLHA em toda foto (é folha de morango?), sem ela só quando a rede fica em dúvida.
-    if (resultado.get("achou_folha") and not resultado["observacao"].startswith("pouca folha")
-            and segunda_opiniao.ligado() and (CHECAR_FOLHA or rede_incerta)):
-        so = segunda_opiniao.opinar(imagem)
+    # Uma etapa de segunda opinião para toda foto elegível após a CNN.
+    elegivel = resultado.get("achou_folha") and not resultado["observacao"].startswith("pouca folha")
+    inicio_gemini = time.perf_counter()
+    if elegivel and segunda_opiniao.ligado():
+        try:
+            so = segunda_opiniao.opinar(imagem)
+        except Exception as erro:
+            app.logger.warning("visual fluxo=%s etapa=gemini erro=%s", trace, type(erro).__name__)
+            so = None
         if so:
             resultado["segunda_opiniao"] = so
             if so.get("e_morango") == "nao":
@@ -569,6 +644,11 @@ def _analisar_foto():
                 resultado["decidiu"] = "rede e Gemini em dúvida"
         else:
             resultado["segunda_opiniao_indisponivel"] = True
+    elif elegivel and EXIGIR_ESPECIE:
+        resultado["segunda_opiniao_indisponivel"] = True
+    registrar("gemini", inicio_gemini, "ok" if resultado.get("segunda_opiniao") else
+              "indisponivel" if resultado.get("segunda_opiniao_indisponivel") else "nao_aplicavel")
+    inicio_consolidacao = time.perf_counter()
     # 27/11: a rede sozinha NÃO sabe se é folha de morango (qualquer folha verde passa). Só o Gemini confere,
     # e só com chave. Quando a conferência não aconteceu, a tela avisa.
     resultado["folha_conferida"] = (resultado.get("segunda_opiniao") or {}).get("e_morango") == "sim"
@@ -590,6 +670,7 @@ def _analisar_foto():
             _apagar_caso_foto(caso_id)
     if novo_caso:
         resultado["caso"] = novo_caso
+    registrar("consolidacao_escopo", inicio_consolidacao, resultado["classe"])
     resultado = montar_mensagem(resultado)
     try:
         local = json.loads(request.form.get("local") or "null")
@@ -598,17 +679,21 @@ def _analisar_foto():
     if not isinstance(local, dict):
         local = None
     evidencia = resultado.pop("_evidencia", None)
-    # 04/12: hipóteses só quando a rede decidiu (sozinha ou juntando as fotos), como antes; nunca na decisão do Gemini
-    if (evidencia is not None and resultado["classe"] == "folha_ruim" and not resultado.get("nao_e_folha")
-            and not resultado["decidiu"].startswith("Gemini")):
+    sinais_visual = (resultado.get("segunda_opiniao") or {}).get("sinais") or []
+    if resultado["classe"] == "folha_ruim" and elegivel and not resultado.get("nao_e_folha"):
+        inicio_rag = time.perf_counter()
+        estado_rag, quantidade = "indisponivel", 0
         try:
-            resultado["hipoteses"] = h = hipoteses_da_folha(evidencia)
-            if h.get("ha_sinal_visual") and h.get("top3"):
-                resultado["texto"] = ("Encontrei um sinal de problema nesta folha. Pelo mapa de calor, separei 3 hipóteses "
-                                      "para investigar com um agrônomo (não é diagnóstico).")
+            if HIPOTESES_MOTIVO is not None:
+                resultado["hipoteses_erro"] = "A base especializada está indisponível nesta análise."
+            else:
+                resultado["hipoteses"] = h = hipoteses_da_folha(evidencia, imagem, sinais_visual)
+                quantidade = len(h.get("top3", []))
+                estado_rag = "cobertura_insuficiente" if quantidade < 3 else "ok"
         except Exception as erro:
-            app.logger.warning("visual etapa=hipoteses erro=%s", type(erro).__name__)
+            app.logger.warning("visual fluxo=%s etapa=rag_especializado erro=%s", trace, type(erro).__name__)
             resultado["hipoteses_erro"] = "Não consegui montar as hipóteses nesta foto."
+        registrar("rag_especializado", inicio_rag, estado_rag, quantidade)
     del evidencia
     orientar_alteracao(resultado)
     if resultado.get("fotos_juntas"):                # 04/12: o texto lembra a foto anterior
@@ -624,14 +709,23 @@ def _analisar_foto():
     dono = _sessao()
     conversa = _conversa(request.form.get("conversa"))
     with TRAVA_VISUAIS:
-        VISUAIS.pop(conversa, None)
         if (resultado.get("achou_folha") and not resultado.get("nao_e_folha") and not resultado.get("especie_indeterminada")
                 and not resultado["observacao"].startswith("pouca folha")):
             h = resultado.get("hipoteses") or {}
-            observacoes = [r for r in (resultado.get("observacao"), h.get("descricao_consulta")) if r]
-            VISUAIS[conversa] = (_agora(), {"observacoes": [r[:350] for r in observacoes],
+            observacoes = [resultado["observacao"], *h.get("observacoes", [])]
+            if sinais_visual and not h.get("observacoes"):
+                observacoes.append("Segunda opinião, sinais visíveis: " + ", ".join(sinais_visual) + ".")
+            ident_visual = secrets.token_urlsafe(18)
+            sinais = [*sinais_visual, *(s for x in h.get("top3", []) for s in x.get("sinais_que_batem", []))]
+            VISUAIS[conversa, ident_visual] = (_agora(), {"observacoes": [r[:350] for r in observacoes],
+                                       "caso": novo_caso or (caso_id if anteriores else ident_visual),
+                                       "sinais": list(dict.fromkeys(sinais))[:12],
                                        "hipoteses": [x["doenca_ou_fator"] for x in h.get("top3", [])],
                                        "diagnostico_confirmado": False})
+            resultado["analise_id"] = ident_visual
+            do_dono = [k for k in VISUAIS if k[0] == conversa]
+            for chave in do_dono[:-6]:
+                del VISUAIS[chave]
         while len(VISUAIS) > 100:
             VISUAIS.popitem(last=False)
     if PDF_DISPONIVEL and resultado["classe"] == "folha_ruim" and not resultado.get("nao_e_folha"):
@@ -716,8 +810,11 @@ def perguntar():
     texto = dados["texto"].strip()
     if re.search(r"\b(buscar|procuro|procurar|encontrar|contato|onde acho)\b.*\bagr[oô]nom[oa]s?\b", texto, re.I):
         return jsonify(pronto=True, buscar_agronomos=True, resposta="Informe a cidade e a UF para buscar contatos públicos.")
+    ident = dados.get("analise_id")
+    if ident is not None and (not isinstance(ident, str) or not re.fullmatch(r"[\w-]{24}", ident, re.ASCII)):
+        return jsonify(erro="Identificador de análise inválido."), 400
     return jsonify(responder_pergunta(texto, dados.get("local"), dados.get("nome"),
-                                      _conversa(dados.get("conversa"))))
+                                      _conversa(dados.get("conversa")), ident))
 
 
 @app.post("/clima")

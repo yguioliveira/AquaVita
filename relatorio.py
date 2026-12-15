@@ -64,10 +64,6 @@ def _num(v, casas=0):
     return "-" if not isinstance(v, (int, float)) or isinstance(v, bool) else f"{v:.{casas}f}".replace(".", ",")
 
 
-def _pct(v):
-    return "-" if not isinstance(v, (int, float)) or isinstance(v, bool) else f"{round(v * 100)}%"
-
-
 def gerar_pdf(caso):
     """caso: {"id", "criado", "nome", "local", "foto", "resultado", "hipoteses", "clima_passado"} -> bytes do PDF."""
     r, h = caso["resultado"], caso.get("hipoteses") or {}
@@ -128,19 +124,19 @@ def gerar_pdf(caso):
     # 3. hipóteses
     E.append(_p("3. Hipóteses para investigar (top 3)", "h"))
     if h.get("top3"):
-        E += [_p("Ranking na base de doenças em texto, pela frase acima. A semelhança é relativa à hipótese que mais combinou (100%) e <b>não é a chance de ser essa doença</b>.", "m"),
+        E += [_p("Diferenciais da base especializada, em ordem de correspondência com os sinais observados. A causa exige confirmação.", "m"),
               Spacer(1, 3)]
         for x in h["top3"]:
             E.append(KeepTogether([
-                _p(f"{x['posicao']}. {_e(x['doenca_ou_fator'])} <font name='AVTexto' size='8.5' color='#857a6c'>"
-                   f"({_e(x.get('agente_ou_fator'))}) · semelhança {_pct(x.get('pontuacao_relativa'))}</font>", "pb"),
-                _p(f"<b>Como confirmar:</b> {_e(x.get('como_confirmar'))}"),
+                _p(f"{x['posicao']}. {_e(x['doenca_ou_fator'])}", "pb"),
+                _p(_e(x.get("justificativa") or "")),
+                _p(f"<b>Como investigar:</b> {_e(x.get('como_confirmar'))}"),
                 _p(f"<b>Limite:</b> {_e(x.get('limite'))}"),
-                _p(f"Fonte: {_e(x.get('fonte'))}", "m"),
+                _p(f"Fonte: {_e(x.get('referencia') or '')} · {_e(x.get('fonte'))}", "m"),
                 *([_p(f"Fonte do diferencial: {_e(x['fonte_diferencial'])}", "m")] if x.get("fonte_diferencial") else []),
                 Spacer(1, 5)]))
-    else:
-        E.append(_p("Sem hipóteses: a foto não mostrou sinal visual suficiente para buscar na base de doenças."))
+    if not h.get("top3") or h.get("cobertura_insuficiente"):
+        E.append(_p(_e(h.get("mensagem") or r.get("hipoteses_erro") or "Nenhuma hipótese sustentada nesta análise.")))
     if r.get("dicas"):
         E.append(_p("Orientações apresentadas no aplicativo", "h"))
         E.extend(_p(f"• {_e(dica)}") for dica in r["dicas"])

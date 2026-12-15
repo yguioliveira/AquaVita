@@ -902,22 +902,23 @@ def _icone_dia(mm, pct):
     return "⛅" if pct >= 20 else "☀️"
 
 
-def _resposta_com_clima(resposta, clima, aviso, periodo="previsao"):
+def _resposta_com_clima(resposta, clima, aviso, pergunta=""):
     """26/11: o agente v1.5.1 troca os números de clima escritos pelo Gemini por um aviso (os números certos ficam no
     objeto 'clima', calculados pelo Python). O app tira esses avisos e frases técnicas do texto e devolve os 7 dias
     separados, para a tela desenhar os cartões (ícone, mín/máx, chuva). Devolve (texto, previsao ou None)."""
     if not isinstance(clima, dict):
         return resposta, None
+    from cultivo_v151 import janela_clima, calcular_acumulado_previsao
+    janela = janela_clima(pergunta, clima)
     linhas = [l for l in resposta.splitlines() if aviso not in l]
     texto = "\n".join(linhas).replace(aviso, "")
     texto = re.sub(r"\*\*Acumulado previsto[^\n]*", "", texto)                       # total vai no cartão
     texto = re.sub(r"[^.\n]*\b(?:Gemini|soma dos valores)\b[^.\n]*\.?", "", texto)    # nada técnico para o produtor
     texto = re.sub(r"\n{3,}", "\n\n", texto).strip()
-    chave_dias = "ultimos_7_dias" if periodo == "historico" else "previsao_7_dias"
-    if not clima.get(chave_dias):
+    if not janela["dias"]:
         return texto, None
     dias = []
-    for d in clima[chave_dias]:
+    for d in janela["dias"]:
         try:
             data = _date.fromisoformat(d["data"])
         except (KeyError, TypeError, ValueError):
@@ -929,8 +930,33 @@ def _resposta_com_clima(resposta, clima, aviso, periodo="previsao"):
     if not dias:
         return texto, None
     previsao = {"local": str(clima.get("localizacao") or "").replace(", Brasil", ""), "dias": dias,
-                "periodo": periodo, "total_mm": clima.get("precipitacao_prevista_7_dias_mm") if periodo == "previsao" else None}
+                "periodo": janela["periodo"], "dias_solicitados": janela["solicitados"],
+                "cobertura_incompleta": janela["incompleta"],
+                "total_mm": calcular_acumulado_previsao(janela["dias"]) if janela["periodo"] == "previsao" else None}
+    if janela["incompleta"]:
+        texto += f"\n\nA Open-Meteo forneceu {len(dias)} dias dos {janela['solicitados']} solicitados."
     return texto, previsao
+
+
+def _orientacao_climatica(dias):
+    def medir(dia, chave, unidade):
+        return f"{_date.fromisoformat(dia['data']):%d/%m} ({dia[chave]:g} {unidade})".replace(".", ",")
+
+    chuva = [d for d in dias if isinstance(d["chuva_mm"], (int, float))]
+    maximas = [d for d in dias if isinstance(d["max"], (int, float))]
+    partes = []
+    if chuva and max(d["chuva_mm"] for d in chuva) > 0:
+        maior = max(chuva, key=lambda d: d["chuva_mm"])
+        menor = min(chuva, key=lambda d: d["chuva_mm"])
+        comparacao = f", ante {medir(menor, 'chuva_mm', 'mm')}" if maior["chuva_mm"] != menor["chuva_mm"] else ""
+        partes.append(f"A chuva regional prevista é maior em {medir(maior, 'chuva_mm', 'mm')}{comparacao}. "
+                      "Se a área estiver exposta, confira se recebeu chuva antes de regar.")
+    if maximas:
+        quente = max(maximas, key=lambda d: d["max"])
+        partes.append(f"A maior máxima prevista é em {medir(quente, 'max', '°C')}. "
+                      "Nesse dia, monitore a umidade do substrato, que pode secar mais rápido.")
+    partes.append("Ajuste a rega pela umidade observada no local. A previsão regional não mede a água recebida pelo cultivo.")
+    return " ".join(partes)
 
 
 def responder_para_app(agente, pergunta, detalhes="", localizacao=None, sistema_cultivo="nao_informado",
@@ -956,18 +982,27 @@ def responder_para_app(agente, pergunta, detalhes="", localizacao=None, sistema_
         trecho = re.sub(r"\s+", " ", t.get("texto", "")).strip()
         pagina, pdf = f.get("pagina_pdf"), _pdfs_das_fontes().get(t.get("fonte_id"))
         link_pdf = f"{urldefrag(pdf).url}#page={pagina}" if isinstance(pagina, int) and pagina > 0 and str(pdf).startswith("https://") else ""
+        localizador = f.get("localizador")
+        if isinstance(localizador, dict):
+            localizador = localizador.get("valor")
         fontes.append({"n": n, "titulo": f.get("titulo") or t.get("titulo", "Publicação"),
                        "instituicao": f.get("instituicao") or "", "ano": f.get("ano") or "",
                        "pagina": pagina or "", "link": f.get("url") or "", "link_pdf": link_pdf,
-                       "localizador": f.get("localizador") or "", "tipo_texto": f.get("tipo_texto") or "",
+                       "localizador": localizador if isinstance(localizador, str) else "",
+                       "escopo": cultivo_v151.escopo_documental(t), "tipo_texto": f.get("tipo_texto") or "",
                        "trecho": trecho})
     resposta = _numerar_citacoes(r.get("resposta", ""), ids)
+    resposta = re.sub(r"\bnão ordene automaticamente\b", "avalie a necessidade antes de decidir", resposta, flags=re.I)
     resposta, previsao = _resposta_com_clima(resposta, r.get("clima"), cultivo_v151.AVISO_NUMEROS_CLIMA,
-                                            cultivo_v151.periodo_clima(pergunta))
-    if previsao and previsao["periodo"] == "previsao" and re.search(r"\b(?:irrig\w*|reg\w*)\b", cultivo_v151.normalizar(pergunta)):
-        resposta += ("\n\nPara ajustar a irrigação, compare os dias com chuva na tabela com a exposição dos vasos "
-                     "ou canteiros. Nos dias mais quentes ou secos, acompanhe de perto a umidade do substrato. "
-                     "Decida a rega depois de verificar a umidade no local.")
+                                            pergunta)
+    if (previsao and previsao["periodo"] == "previsao" and r.get("status") == "respondido"
+            and re.search(r"\b(?:irrig\w*|reg\w*)\b", cultivo_v151.normalizar(pergunta))):
+        resposta += "\n\n" + _orientacao_climatica(previsao["dias"])
+    restritas = [(f["n"], f["escopo"]) for f in fontes if "recirculação" in f["escopo"] or "semihidropônico" in f["escopo"]]
+    if restritas:
+        detalhes_escopo = ", ".join(f"{escopo} [[{n}]]" for n, escopo in restritas)
+        resposta += (f"\n\nAs orientações destas fontes descrevem condições específicas: {detalhes_escopo}. "
+                     "Confira se o seu sistema usa a mesma configuração antes de aplicar esses detalhes.")
     if r.get("recomenda_agronomo") and r.get("status") == "respondido":
         resposta += "\n\n👩‍🌾 Para confirmar um problema na planta, procure um agrônomo."
     return {"pronto": r.get("status") in ("respondido", "saudacao"), "resposta": resposta, "status": r.get("status"),

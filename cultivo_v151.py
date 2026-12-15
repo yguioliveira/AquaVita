@@ -11,6 +11,7 @@ sem mudar a lógica. O que mudou só para rodar no app:
 import io, json, hashlib, os, sys
 from pathlib import Path
 import numpy as np
+from aquavita.contexto import ROTULOS, chaves_pedidas, extrair_fatos, pedido_memoria
 
 PASTA_APP = Path(__file__).resolve().parent
 if str(PASTA_APP) not in sys.path:
@@ -465,6 +466,50 @@ def periodo_clima(pergunta):
                                     normalizar(pergunta)) else "previsao"
 
 
+_NUMEROS = dict(zip("um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze".split(), range(1, 16)))
+_NUMEROS.update(uma=1, duas=2, catorze=14)
+
+
+def janela_clima(pergunta, clima):
+    periodo = periodo_clima(pergunta)
+    texto = normalizar(pergunta)
+    unidades = "|".join(_NUMEROS)
+    m = re.search(rf"\b(\d{{1,4}}|{unidades})\s+(dia[s]?|semana[s]?)\b", texto)
+    quantidade = None
+    if m:
+        quantidade = int(m[1]) if m[1].isdigit() else _NUMEROS[m[1]]
+        quantidade *= 7 if m[2].startswith("semana") else 1
+    elif re.search(r"\b(?:proxima|ultima|esta|nesta) semana\b", texto):
+        quantidade = 7
+    elif periodo == "previsao" and re.search(r"\b(?:hoje|amanha)\b", texto):
+        quantidade = 2 if re.search(r"\bhoje\b", texto) and re.search(r"\bamanha\b", texto) else 1
+    dias = clima.get("ultimos_7_dias" if periodo == "historico" else "previsao_7_dias") or []
+    inicio = 0
+    if periodo == "previsao" and quantidade is not None:
+        if re.search(r"\bhoje e (?:os )?proximos\b", texto):
+            quantidade += 1
+        elif not re.search(r"\bhoje\b", texto) and re.search(
+                r"\b(?:amanha|proxim[oa]s? (?:\d|\w+\s+(?:dia|semana)|dias?|semanas?))", texto):
+            inicio = 1
+    solicitados = max(1, quantidade) if quantidade is not None else 7
+    janela = dias[-solicitados:] if periodo == "historico" else dias[inicio:inicio + solicitados]
+    return {"periodo": periodo, "dias": janela, "solicitados": solicitados,
+            "incompleta": len(janela) < solicitados}
+
+
+_ESCOPO_FONTES = {
+    "embrapa2024": "cultivo em substrato com recirculação da solução drenada",
+    "incaper2023": "sistema semihidropônico conforme o manual",
+    "epagri2026": "condições e materiais do ensaio sobre condutividade elétrica",
+    "embrapa2013": "cultivo orgânico em vasos em contexto educativo",
+    "ematerdf2016": "boas práticas para cultivo em campo",
+}
+
+
+def escopo_documental(chunk):
+    return _ESCOPO_FONTES.get(chunk.get("fonte_id"), "")
+
+
 class AgenteCultivoTools:
     def __init__(self):
         self.ultimo_resultado = None
@@ -485,15 +530,20 @@ class AgenteCultivoTools:
 
     def _historico(self, conversa, pergunta):
         if not conversa:
-            return []
+            return [], {}, {}
         agora = time.monotonic()
         self.limpar_expirados(agora)
         with self._trava_memoria:
-            _, anteriores = self._conversas.pop(conversa, (agora, []))
-            self._conversas[conversa] = (agora, (anteriores + [pergunta])[-6:])
+            _, estado = self._conversas.pop(conversa, (agora, {}))
+            anteriores = estado.get("mensagens", [])
+            declarados = extrair_fatos(pergunta)
+            fatos = {**estado.get("fatos", {}), **declarados}
+            # Afirmações tipadas substituem o valor antigo e ficam fora do histórico livre.
+            mensagens = anteriores if declarados else (anteriores + [pergunta])[-6:]
+            self._conversas[conversa] = (agora, {"mensagens": mensagens, "fatos": fatos})
             if len(self._conversas) > 100:
                 self._conversas.popitem(last=False)
-        return anteriores
+        return anteriores, fatos, declarados
 
     def responder_json(self, entrada, *, conversa=None):
         """Contrato API: recebe dict ou JSON string e retorna dict JSON serializável."""
@@ -514,7 +564,7 @@ class AgenteCultivoTools:
             entrada = {"pergunta": entrada, **dados}
         e = validar_entrada(entrada)
         inicio = time.perf_counter()
-        anteriores = self._historico(conversa, e.pergunta)
+        anteriores, fatos, declarados = self._historico(conversa, e.pergunta)
         eventos, evidencias, buscas = [], {}, []
         chamadas_clima, climate_data, erro_clima = [], None, None
         embeddings_feitos = 0
@@ -599,19 +649,22 @@ class AgenteCultivoTools:
         if saudacao:
             return finalizar("saudacao", "Olá! 🍓 Posso ajudar com dúvidas sobre o cultivo de morangos.")
 
-        recordar = bool(re.search(r"\b(mencionei|informei|eu (?:disse|falei)|lembra|"
-                                  r"qual (?:era|e) o nome (?:do meu|da minha))\b", p_norm))
-        if recordar and not clima_solicitado and not re.search(
-                r"\b(como|devo|qual a melhor|recomend|trato|corrigi|controle)\b", p_norm):
+        if pedido_memoria(p_norm) and not clima_solicitado:
+            if fatos:
+                pedidos = chaves_pedidas(p_norm) if not re.search(r"\blembra\b", p_norm) else set()
+                selecionados = pedidos or fatos.keys()
+                itens = [f"- {rotulo} — {fatos.get(chave, 'ainda não informado')}"
+                         for chave, rotulo in ROTULOS.items() if chave in selecionados]
+                return finalizar("respondido", "Você informou nesta conversa:\n\n" + "\n".join(itens))
             if not anteriores:
                 return finalizar("sem_historico", "Ainda não tenho essa informação nesta conversa. Pode me contar?")
             declaracoes = [m for m in anteriores if "?" not in m] or anteriores
             return finalizar("respondido", "Você informou nesta conversa:\n\n" +
                              "\n".join(f"- {mensagem}" for mensagem in declaracoes[-3:]))
 
-        if conversa and "?" not in e.pergunta and not re.search(
+        if conversa and (declarados or ("?" not in e.pergunta and not re.search(
                 r"(?:^|[.!]\s*)(como|qual|quais|quando|onde|por que|o que)\b", p_norm) and re.search(
-                r"\b(meu|minha|uso|usamos|utilizo|utilizamos|tenho|temos|cultivo|cultivamos)\b", p_norm) and cultivo_solicitado:
+                r"\b(meu|minha|uso|usamos|utilizo|utilizamos|tenho|temos|cultivo|cultivamos)\b", p_norm) and cultivo_solicitado)):
             return finalizar("respondido", "Entendi. Vou considerar essas informações nesta conversa.")
 
         @tool("consultar_rag")
@@ -637,6 +690,8 @@ class AgenteCultivoTools:
             # A questão original sempre integra a busca, evitando divergências de consulta.
             contexto_busca = "Alterações foliares em morangueiro" if nome_indice == "doencas" else "Cultivo de morangos"
             tema = f"{contexto_busca}. Pergunta: {e.pergunta}. Consulta: {consulta}. Sistema: {e.sistema_cultivo}."
+            if fatos:
+                tema += " Condições declaradas: " + ", ".join(fatos[k] for k in ("sistema", "irrigacao", "ambiente") if k in fatos)
             if e.analise_visual:
                 tema += " Observações da imagem: " + "; ".join(e.analise_visual.observacoes)[:600]
             embeddings_feitos += 1
@@ -668,6 +723,7 @@ class AgenteCultivoTools:
                      similares=[round(c["similaridade"],3) for c in achados])
             conteudo_rag = "\n\n---\n\n".join(
                 f"[FONTE: {c['id']}] Índice: {nome_indice}. {rotulo_fonte_rag(c)}\n"
+                f"Escopo da publicação: {escopo_documental(c) or 'consulte o próprio trecho'}.\n"
                 f"Tipo de causa: {c.get('tipo_causa','não especificado')}. "
                 f"Agente ou fator documentado: {c.get('agente_ou_fator','não informado')}.\n{c['texto']}"
                 for c in achados) or "Nenhum trecho encontrado."
@@ -704,11 +760,12 @@ class AgenteCultivoTools:
                     registrar("clima_recebido", municipio=climate_data["localizacao"],
                              dias_anteriores=len(climate_data["ultimos_7_dias"]),
                              dias_previsao=len(climate_data["previsao_7_dias"]))
+                janela = janela_clima(e.pergunta, climate_data)
                 dados_para_modelo = {
                     "localizacao": climate_data["localizacao"],
-                    "periodo_solicitado": periodo_clima(e.pergunta),
-                    "dias_do_periodo": climate_data["ultimos_7_dias" if periodo_clima(e.pergunta) == "historico"
-                                                  else "previsao_7_dias"],
+                    "periodo_solicitado": janela["periodo"],
+                    "dias_do_periodo": janela["dias"],
+                    "cobertura_incompleta": janela["incompleta"],
                     "natureza_dados_passados": climate_data["natureza_dados_passados"],
                     "precisao_localizacao": climate_data["precisao_localizacao"],
                     "aviso_localizacao": climate_data["aviso_localizacao"],
@@ -732,6 +789,8 @@ class AgenteCultivoTools:
         entrada_para_modelo["clima_precarregado_disponivel"] = bool(e.clima is not None)
         if anteriores:
             entrada_para_modelo["mensagens_anteriores_do_produtor"] = anteriores
+        if fatos:
+            entrada_para_modelo["fatos_atualizados_do_produtor"] = {ROTULOS[k]: v for k, v in fatos.items()}
         if clima_solicitado:
             entrada_para_modelo["periodo_solicitado"] = periodo_clima(e.pergunta)
         if e.analise_visual is not None:
@@ -745,7 +804,9 @@ class AgenteCultivoTools:
         texto += ("\nUse o histórico apenas como contexto atribuído ao produtor. Para recordar fatos declarados, "
                   "use as mensagens anteriores. Para recomendações técnicas, use RAG novamente e cite junto à afirmação "
                   "somente trechos que a sustentem diretamente. Cultivo em substrato por si só não define o sistema "
-                  "como semi-hidropônico. Mantenha como desconhecidas as condições que o produtor não informou.")
+                  "como semi-hidropônico. Cultivar e nome da propriedade são campos distintos. Use o escopo de cada fonte, "
+                  "explique quando a orientação se aplica somente a recirculação, fertirrigação ou outro sistema e não a generalize. "
+                  "Escreva para o produtor em termos práticos e mantenha desconhecidas as condições não informadas.")
         if clima_solicitado:
             texto += (" Resuma apenas o período pedido. Para irrigação, relacione a chuva e a temperatura à "
                       "exposição das plantas e à checagem do substrato.")
@@ -818,14 +879,15 @@ class AgenteCultivoTools:
                          motivo="Orientação direta de rega sem checagem local do substrato")
 
         if climate_data is not None and periodo_clima(e.pergunta) == "previsao":
-            acumulado = climate_data.get("precipitacao_prevista_7_dias_mm")
+            dias_previstos = janela_clima(e.pergunta, climate_data)["dias"]
+            acumulado = calcular_acumulado_previsao(dias_previstos)
             if acumulado is not None:
                 acumulado_formatado = f"{acumulado:.1f}".replace(".", ",")
                 resposta_texto += (
-                    f"\n\n**Acumulado previsto para os próximos 7 dias:** {acumulado_formatado} mm "
+                    f"\n\n**Acumulado previsto no período exibido:** {acumulado_formatado} mm "
                     "(soma dos valores diários da Open-Meteo; estimativa sujeita a mudanças)."
                 )
-                registrar("calcular_acumulado_chuva", dias=7, acumulado_mm=acumulado)
+                registrar("calcular_acumulado_chuva", dias=len(dias_previstos), acumulado_mm=acumulado)
 
         # Valida SOMENTE citações que permaneceram após os ajustes no texto.
         citados_brutos = re.findall(r"\[\s*FONTE\s*:\s*([^\]]+)\]",resposta_texto,flags=re.I)

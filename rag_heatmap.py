@@ -326,7 +326,37 @@ def _ordem(sim):
     return r
 
 
-def ranquear(base, texto, k=3, chave_api=None, vetor_consulta=None, k_rrf=10):
+_EQUIVALENCIAS = (
+    ("necrose marginal", "bordas queimadas", "lesões concentradas nas bordas"),
+    ("clorose generalizada", "amarelecimento generalizado"),
+    ("manchas purpuras", "pontuacoes pequenas purpuras"),
+    ("manchas pardas", "pontuacoes pequenas pardas"),
+    ("centro claro", "centro mais claro"),
+    ("lesoes castanho-escuras", "manchas castanho-escuras", "pontuacoes pequenas castanho-escuras"),
+)
+
+
+def sinais_em_comum(sinais, texto):
+    consulta = _tokens(texto)
+
+    def visivel(frase):
+        tokens = _tokens(frase)
+        return bool(tokens) and any(consulta[i:i + len(tokens)] == tokens for i in range(len(consulta)))
+
+    observadas = []
+    for sinal in sinais:
+        tokens = _tokens(sinal)
+        if visivel(sinal):
+            observadas.append(sinal)
+            continue
+        for grupo in _EQUIVALENCIAS:
+            if tokens in (_tokens(v) for v in grupo) and any(visivel(v) for v in grupo):
+                observadas.append(sinal)
+                break
+    return observadas
+
+
+def ranquear(base, texto, k=3, chave_api=None, vetor_consulta=None, k_rrf=10, *, exigir_sinal=False):
     """Top-k hipóteses. Combina busca semântica (se houver chave/vetor) com lexical via RRF."""
     sims = {"lexical": base.sim_lexical(texto)}
     metodo = "lexical"
@@ -343,14 +373,14 @@ def ranquear(base, texto, k=3, chave_api=None, vetor_consulta=None, k_rrf=10):
 
     score = sum(1.0 / (k_rrf + _ordem(s) + 1) for s in sims.values())
     maximo = float(score.max())
-    toks_q = set(_tokens(texto))
     top = []
-    for pos, i in enumerate(np.argsort(-score, kind="stable")[:k], 1):
+    for i in np.argsort(-score, kind="stable"):
         ch = base.chunks[i]
-        # Um sinal de referência jamais vira observação apenas por compartilhar palavras com a descrição.
-        bateu = [s for s in ch.get("sinais", []) if (t := set(_tokens(s))) and t <= toks_q]
+        bateu = sinais_em_comum(ch.get("sinais", []), texto)
+        if exigir_sinal and not bateu:
+            continue
         top.append({
-            "posicao": pos,
+            "posicao": len(top) + 1,
             "id": ch["id"],
             "doenca_ou_fator": ch["titulo"],
             "tipo_causa": ch.get("tipo_causa"),
@@ -359,15 +389,19 @@ def ranquear(base, texto, k=3, chave_api=None, vetor_consulta=None, k_rrf=10):
             "sim_semantica": round(float(sims["semantica"][i]), 3) if "semantica" in sims else None,
             "sim_lexical": round(float(sims["lexical"][i]), 3),
             "sinais_que_batem": bateu,
+            "justificativa": f"A fonte descreve sinais compatíveis com a observação: {', '.join(bateu)}." if bateu else "",
             "como_confirmar": ch.get("verificacoes_complementares"),
             "limite": ch.get("limites"),
             "fonte": ch.get("pagina_oficial"),
+            "referencia": ch.get("instituicao"),
         })
         if ch["id"] == "avd_diplocarpon_s01":
             top[-1].update(como_confirmar=("Compare manchas púrpuras irregulares com estruturas escuras nas lesões. "
                                            "Crescimento branco pulverulento no verso também pede investigar oídio. "
                                            "A identificação pode exigir inspeção das estruturas do fungo."),
                            fonte_diferencial="https://www.cnpuv.embrapa.br/uzum/morango/oidio.html")
+        if len(top) >= k:
+            break
     return top, metodo, aviso_busca
 
 
@@ -380,23 +414,27 @@ AVISO = ("Hipóteses para investigar, não diagnóstico: a aparência da folha n
 
 
 def analisar_folha_ruim(recorte_rgb, cam, pasta_base, mascara_folha=None,
-                        chave_api=None, contexto_extra="", base=None, k=3):
+                        chave_api=None, contexto_extra="", base=None, k=3, sinais_visual=()):
     """
-    Chame depois que a CNN classificar a folha como ruim. Retorna um dict serializável em JSON:
-    características do mapa de calor, a frase de sintomas usada na busca e as k hipóteses.
-    Se a zona quente não mostra alteração visual clara, NÃO ranqueia (devolve top3 vazio).
+    Recupera hipóteses depois de uma triagem consolidada de folha não saudável.
+    Usa as características da região quente e os sinais visuais da segunda opinião.
+    Na ausência de sinais observáveis, devolve a lacuna de cobertura e a lista vazia.
     """
-    c = extrair_caracteristicas(recorte_rgb, cam, mascara_folha)
+    c = extrair_caracteristicas(recorte_rgb, cam, mascara_folha) if recorte_rgb is not None and cam is not None else {}
     saida = {"caracteristicas": c, "aviso": AVISO}
-    if not tem_sinal_visual(c):
-        saida.update(ha_sinal_visual=False, descricao_consulta="", top3=[], metodo_busca=None,
-                     mensagem="A zona destacada não mostra alteração visual clara. Tire outra foto, "
-                              "mais de perto, com uma ou duas folhas e boa luz.")
-        return saida
-    base = base or BaseDoencas(pasta_base)
-    texto = descrever_sintomas(c, contexto_extra)
-    top, metodo, aviso_busca = ranquear(base, texto, k=k, chave_api=chave_api)
-    saida.update(ha_sinal_visual=True, descricao_consulta=texto, top3=top, metodo_busca=metodo)
+    medidas = descrever_sintomas(c) if c and tem_sinal_visual(c) else ""
+    observacoes = [medidas] if medidas else []
+    if sinais_visual:
+        observacoes.append("Segunda opinião, sinais visíveis: " + ", ".join(sinais_visual) + ".")
+    texto = " ".join(observacoes)
+    top, metodo, aviso_busca = [], None, None
+    if texto:
+        base = base or BaseDoencas(pasta_base)
+        top, metodo, aviso_busca = ranquear(base, texto, k=k, chave_api=chave_api, exigir_sinal=True)
+    mensagem = (f"A base encontrou {len(top)} de {k} hipóteses com sinais compatíveis. "
+                "Uma foto de perto ou informações do cultivo podem ajudar a investigar.") if len(top) < k else ""
+    saida.update(ha_sinal_visual=bool(texto), descricao_consulta=texto, observacoes=observacoes, top3=top,
+                 metodo_busca=metodo, cobertura_insuficiente=len(top) < k, mensagem=mensagem)
     if aviso_busca:
         saida["aviso_busca"] = aviso_busca
     return saida

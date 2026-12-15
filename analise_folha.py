@@ -22,6 +22,7 @@ os.environ.setdefault("TF_NUM_INTRAOP_THREADS", "2")
 os.environ.setdefault("TF_NUM_INTEROP_THREADS", "1")
 
 import numpy as np
+from time import perf_counter
 from PIL import Image, ImageOps, ImageDraw
 import tensorflow as tf
 
@@ -474,14 +475,17 @@ def _mapa_na_foto(im, caixa, mapa):
 def analisar(m, arquivo, com_imagens=True, com_evidencia=False, da_moldura=False, caixa_moldura=None):
     """com_imagens=False pula o mapa de calor e as imagens (o app do cliente não mostra; fica mais rápido).
     Recebe o caminho ou um arquivo aberto (bytes) da foto e devolve um dicionário pronto para virar JSON."""
+    inicio = perf_counter()
     im = arquivo if isinstance(arquivo, Image.Image) else abrir_foto(arquivo)
     if da_moldura and caixa_moldura:
         im = im.crop(tuple(round(v * lado) for v, lado in zip(caixa_moldura, im.size * 2)))
     caixas, mascaras = quadrados_de_folha(im)
     lote = np.stack([preparar(im)] + [preparar(im.crop(c)) for c in caixas])
+    inicio_cnn = perf_counter()
     # Limita a memória de ativações da CNN, especialmente na primeira camada.
     q_todos = np.concatenate([m["modelo"](lote[j:j+2], training=False).numpy()[:, RUIM]
                               for j in range(0, len(lote), 2)])
+    ms_cnn = 1000 * (perf_counter() - inicio_cnn)
     q_inteira, q = float(q_todos[0]), q_todos[1:]
     borrada = NITIDEZ.get("fracao_borrada", 0.0)
     pontos = pontos_brancos(im)
@@ -497,9 +501,12 @@ def analisar(m, arquivo, com_imagens=True, com_evidencia=False, da_moldura=False
     resultado_imagens = None
     arr = lote[1 + i] if i is not None else lote[0]
     mapa = None
+    tempo_cam = 0.0
     if com_imagens:
         k = RUIM if classe != "folha_boa" else BOA            # incerto: mostra onde a rede viu doença
+        inicio_cam = perf_counter()
         mapa = grad_cam(m, arr, k)
+        tempo_cam = perf_counter() - inicio_cam
         quadrado = Image.fromarray(arr.astype(np.uint8)).resize((256, 256), Image.LANCZOS)
         calor = Image.fromarray(_cores_calor(mapa)).resize((256, 256), Image.BILINEAR)
         calor = Image.blend(quadrado, calor, 0.45)
@@ -513,22 +520,29 @@ def analisar(m, arquivo, com_imagens=True, com_evidencia=False, da_moldura=False
               "foto_com_mapa": _png_base64(_mapa_na_foto(previa, caixas_previas[i] if i is not None else None, mapa)),
         }
 
-    # 26/11: evidência para o rag_heatmap (só folha_ruim): recorte que decidiu em resolução cheia + Grad-CAM da
-    # classe "ruim" nesse recorte + máscara de folha recortada. Não muda a decisão; o app tira isto antes do JSON.
+    # Preserva a região, o Grad-CAM e a máscara para a recuperação especializada
+    # se a triagem consolidada identificar alteração, inclusive após uma CNN inconclusiva.
     evidencia = None
-    if com_evidencia and caixas and (classe == "folha_ruim" or (classe == "incerto" and i is not None)):
+    if com_evidencia and caixas and classe != "folha_boa":
         caixa = caixas[i] if i is not None else (0, 0, im.width, im.height)
-        cam = mapa if mapa is not None else grad_cam(m, arr, RUIM)
+        if mapa is None:
+            inicio_cam = perf_counter()
+            mapa = grad_cam(m, arr, RUIM)
+            tempo_cam = perf_counter() - inicio_cam
+        cam = mapa
         folha = mascaras[0]
         escalas = (folha.shape[1] / im.width, folha.shape[0] / im.height)
         x0, y0, x1, y1 = [round(v * esc) for v, esc in zip(caixa, escalas * 2)]
         mascara = folha[y0:max(y0 + 1, y1), x0:max(x0 + 1, x1)]
-        evidencia = {"recorte": np.asarray(im.crop(caixa)), "cam": np.asarray(cam, np.float32),
+        evidencia = {"caixa": caixa, "cam": np.asarray(cam, np.float32),
                      "mascara": mascara if mascara.any() else None}
 
     return {
         "_evidencia": evidencia,
+        "_tempos": {"preprocessamento": 1000 * (inicio_cnn - inicio), "cnn": ms_cnn,
+                    "gradcam": 1000 * tempo_cam},
         "classe": classe,                                  # folha_boa | folha_ruim | incerto
+        "classe_cnn": "folha_ruim" if q_inteira >= 0.5 else "folha_boa",
         "confianca": round(conf, 3),
         "observacao": obs,
         "pedir_nova_foto": classe == "incerto",

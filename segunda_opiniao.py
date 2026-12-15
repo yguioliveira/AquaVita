@@ -1,16 +1,17 @@
 """
 AquaVita · segunda opinião do Gemini (regra "v4.3 + Gemini", 23/11/2026).
 
-A rede v4.3 decide primeiro. SÓ quando ela fica em dúvida ("incerto"), a foto vai para o Gemini,
-que responde "doente", "saudavel" ou "incerto". Teste nas 21 fotos do zip:
+A aplicação executa primeiro a CNN e a regra v4.3. Com o Gemini configurado, toda foto
+elegível recebe checagem de espécie, triagem complementar e uma lista de sinais visuais.
+
+Registro histórico do teste de 23/11 nas 21 fotos do zip, em que o Gemini era chamado
+somente quando a regra v4.3 ficava incerta:
   v4.3 sozinha 15 certas / 6 incertas / 0 erradas  ->  v4.3 + Gemini 18 / 0 / 3 (3 alarmes falsos, 0 doença passou).
 
-- Usa a mesma chave do agente de Cultivo (GEMINI_API_KEY). Sem chave, fica desligado
-  e o app continua igual à v4.3 (pede outra foto).
-- Checagem "é folha de morango?" (23/11, pedido do Matheus): a mesma pergunta diz se a foto é folha de morango.
-  Com a checagem ligada, o Gemini é chamado em TODA foto (uma chamada só); se não for folha de morango, o app pede outra foto.
+- Usa a mesma chave do agente de Cultivo (GEMINI_API_KEY). A rota mantém as regras de
+  espécie e de incerteza mesmo quando o serviço está indisponível.
 - A foto vai reduzida (lado maior até 1024 px, JPEG) para gastar menos e subir mais rápido.
-- Qualquer erro (sem internet, limite 429, chave recusada) devolve None: o app continua com "incerto".
+- Falhas de rede, credenciais ou cota sem recuperação devolvem None à rota.
 """
 import io
 import json
@@ -21,6 +22,25 @@ from PIL import Image
 
 _LOGGER = logging.getLogger(__name__)
 
+SINAIS = {
+    "bordas_queimadas": "bordas queimadas (necrose marginal)",
+    "manchas_pardas": "manchas pardas",
+    "manchas_escuras": "lesões castanho-escuras",
+    "manchas_purpuras": "manchas púrpuras",
+    "centro_claro": "centro claro",
+    "borda_escura": "borda escura",
+    "lesoes_angulares": "lesões angulares",
+    "po_branco": "pó branco",
+    "amarelecimento": "amarelecimento generalizado",
+    "furos": "furos",
+    "murcha": "murcha",
+    "queima_apical": "queima apical",
+    "bordas_enroladas": "bordas enroladas para cima",
+    "manchas_em_v": "manchas em V",
+    "estruturas_escuras": "estruturas escuras",
+    "centro_branco": "centro branco",
+}
+
 PERGUNTA = """Você é um agrônomo olhando uma foto enviada para um app de folhas de morango.
 1) Diga se a foto mostra folha de MORANGO (Fragaria). Se for outra coisa (carro, pessoa, objeto, outra planta,
 falso-morango/Potentilla), "e_folha_de_morango" é "nao". Se não der para saber, "incerto".
@@ -29,7 +49,11 @@ falso-morango/Potentilla), "e_folha_de_morango" é "nao". Se não der para saber
 furos ou recortes de mordida de inseto/praga).
 Responda "saudavel" se as folhas visíveis parecem sadias. Responda "incerto" se a foto não permite decidir
 (folha muito pequena, borrada, escura ou sem folha). Deixar passar uma doença é pior que um alarme falso.
-Devolva só JSON: {"e_folha_de_morango": "sim" | "nao" | "incerto", "resposta": "saudavel" | "doente" | "incerto", "motivo": "frase curta"}"""
+3) Liste até quatro sinais efetivamente visíveis, usando apenas as chaves do catálogo abaixo.
+O campo motivo descreve qualidade da foto ou espécie. Causas, doenças e deficiências não devem ser inferidas da aparência.
+Devolva só JSON: {"e_folha_de_morango": "sim" | "nao" | "incerto", "resposta": "saudavel" | "doente" | "incerto",
+"motivo": "frase curta", "sinais": ["chave do catálogo"]}. Catálogo:
+""" + json.dumps(SINAIS, ensure_ascii=False)
 
 MODELOS = ("gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-3.5-flash")   # tenta na ordem
 if os.environ.get("AQUAVITA_GEMINI_MODELOS_VISUAIS"):
@@ -101,8 +125,16 @@ def opinar(imagem, mime_original="image/jpeg"):
                 raise ValueError("Resposta visual incompatível")
             if e_morango != "sim":
                 resposta = "incerto"
+            sinais = j.get("sinais")
+            sinais = list(dict.fromkeys(s for s in sinais if isinstance(s, str) and s in SINAIS))[:4] if isinstance(sinais, list) else []
+            sinais = [SINAIS[s] for s in sinais] if e_morango == "sim" else []
+            motivo = ("Sinais observados: " + ", ".join(sinais) + ".") if sinais else {
+                "sim": "A segunda leitura não registrou um sinal descritivo no catálogo.",
+                "nao": "A imagem não parece mostrar uma folha de morangueiro.",
+                "incerto": "A foto não permite confirmar a espécie.",
+            }[e_morango]
             return {"classe": PARA_CLASSE.get(resposta, "incerto"), "resposta": resposta, "e_morango": e_morango,
-                    "motivo": str(j.get("motivo", ""))[:200], "modelo": modelo}
+                    "sinais": sinais, "motivo": motivo, "modelo": modelo}
         except Exception as erro:
             codigo = getattr(erro, "code", None)
             _LOGGER.warning("visual etapa=gemini erro=%s http=%s", type(erro).__name__,

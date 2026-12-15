@@ -263,8 +263,8 @@ def avaliar_riscos(clima):
     if (chuva_total is not None and chuva_total >= 5) or chance >= 70:
         resumo = f"Cerca de {chuva_total:.0f} mm nos próximos 3 dias." if chuva_total is not None else "Há chance de chuva nos próximos dias."
         alertas.append({"tipo": "chuva", "titulo": "Chuva prevista",
-                        "texto": f"{resumo} Folha e fruto molhados favorecem "
-                                 "fungos como o mofo-cinzento: proteja do respingo e deixe o ar circular."})
+                        "texto": f"{resumo} Se o cultivo estiver exposto, verifique se a chuva chegou ao local e se as folhas "
+                                 "ficaram molhadas. A previsão regional não mede a umidade do substrato."})
     umid = [u for u in [a["umidade"]] + [x["umidade"] for x in dias] if u is not None]
     temp_media = [(x["max"] + x["min"]) / 2 for x in dias if x["max"] is not None and x["min"] is not None]
     if (chuva_total is not None and umid and temp_media and max(umid) >= 60
@@ -274,7 +274,8 @@ def avaliar_riscos(clima):
                                  "Olhe as folhas, também por baixo, nos próximos dias."})
     if maxs and max(maxs) >= 32:
         alertas.append({"tipo": "calor", "titulo": "Calor forte",
-                        "texto": f"Máxima de {max(maxs):.0f} °C. Regue cedo, no substrato, e use sombrite nas horas mais quentes."})
+                        "texto": f"Máxima prevista de {max(maxs):.0f} °C. Observe a umidade e a exposição ao sol. "
+                                 "Se houver calor persistente ou murcha, avalie ventilação e proteção conforme o ambiente de cultivo."})
     return alertas
 
 
