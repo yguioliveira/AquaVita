@@ -51,6 +51,7 @@ async function main() {
                                                                codigo: 'capacidade_temporaria'}});
       return rota.fulfill({json: {classe: 'folha_ruim', achou_folha: true, folha_conferida: true, titulo: 'Alteração',
         texto: 'Triagem de teste', dicas: ['Observe as bordas.'], dicas_titulo: 'Como conferir', aviso: 'Triagem',
+        analise_id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
         relatorio: '/relatorio/fixture'}});
     });
     let pdfs = 0;
@@ -60,12 +61,16 @@ async function main() {
         : rota.fulfill({status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n%fixture'});
     });
     let perguntas = 0;
+    const payloads = [];
     await page.route('**/perguntar', rota => {
       perguntas++;
+      payloads.push(rota.request().postDataJSON());
       return perguntas === 1 ? rota.fulfill({status: 503, body: ''}) : rota.fulfill({json: {
-        resposta: '### Resposta técnica\n\nCuidados [[1]]',
+        resposta: '### Resposta técnica\n\n*Fragaria × ananassa* &amp; **cuidados** [[1]]\n\n' +
+          '- Lista de teste\n- Segundo item\n\n[Manual](https://example.com/guia) [XSS](javascript:alert) &lt;img src=x onerror=alert(1)&gt;',
         fontes: [{n: 1, titulo: 'Publicação de teste', instituicao: 'Instituição',
-          pagina: 10, trecho: 'Texto de teste', link_pdf: 'https://example.com/cartilha.pdf#page=10'}],
+          localizador: {tipo: 'secao_html', valor: 'Sintomas'}, trecho: 'Texto de teste',
+          link_pdf: 'https://example.com/cartilha.pdf#page=10'}],
       }});
     });
     await page.goto(base);
@@ -114,9 +119,23 @@ async function main() {
     assert.equal(perguntas, 1);
     await page.getByRole('button', {name:'Repetir pergunta', exact:true}).click();
     await page.getByRole('heading', {name:'Resposta técnica'}).waitFor();
+    assert.equal(await page.locator('.txt em').textContent(), 'Fragaria × ananassa');
+    assert.equal(await page.locator('.txt strong').textContent(), 'cuidados');
+    assert.equal(await page.locator('.txt li').count(), 2);
+    assert.equal(await page.locator('.txt [href^="javascript:"], .txt img').count(), 0);
+    assert.equal(await page.locator('.txt').getByRole('link', {name:'Manual'}).getAttribute('href'), 'https://example.com/guia');
     await page.locator('.cite').click();
     assert.equal(await page.locator('.sheet').getByRole('link', {name:/abrir a página do PDF/}).getAttribute('href'),
       'https://example.com/cartilha.pdf#page=10');
+    assert.match(await page.locator('.sheet').textContent(), /Instituição · Sintomas/);
+    assert.doesNotMatch(await page.locator('.sheet').textContent(), /\[object Object\]/);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.cite').evaluate(el => el === document.activeElement), true);
+    const visual = page.getByRole('button', {name:'Conversar sobre a foto'});
+    assert.equal(await visual.evaluate(el => getComputedStyle(el).minHeight), '44px');
+    await visual.click();
+    await page.waitForFunction(() => document.querySelectorAll('.txt em').length === 2);
+    assert.equal(payloads.at(-1).analise_id, 'aaaaaaaaaaaaaaaaaaaaaaaa');
     assert.equal(await page.getByText(/Unexpected token|Unexpected end of JSON|Failed to execute/).count(), 0);
     assert.deepEqual(erros, []);
     console.log('Navegador: localidades, recuperação HTTP, um POST por clique, PDF e navegação até a fonte passaram.');
