@@ -273,6 +273,41 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
   const LOGO = $('#logo').outerHTML.replace('id="logo"', '');
   const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  class FalhaHttp extends Error {}
+  const recuperacao = 'O servidor pode estar reiniciando ou ocupado. Aguarde um pouco e tente novamente.';
+  const mensagemFalha = (erro, padrao) => erro instanceof FalhaHttp ? erro.message
+    : ['TimeoutError', 'AbortError'].includes(erro.name) ? 'A consulta demorou mais que o esperado. Tente novamente.'
+    : erro instanceof TypeError ? 'Não foi possível conectar ao AquaVita. Tente novamente em instantes.' : padrao;
+  async function lerResposta(resp, formato = 'json', aceitar = []) {
+    const statusValido = resp.ok || aceitar.includes(resp.status);
+    const contentType = (resp.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const json = contentType === 'application/json' || contentType.endsWith('+json');
+    let dados;
+    if (json) {
+      try {
+        const corpo = await resp.text();
+        if (corpo.trim()) dados = JSON.parse(corpo);
+      } catch (erro) {
+        if (['TimeoutError', 'AbortError'].includes(erro.name)) throw erro;
+      }
+      if (!dados || typeof dados !== 'object' || Array.isArray(dados)) dados = undefined;
+    }
+    if (!statusValido) {
+      if (resp.status === 429) throw new FalhaHttp('Muitas solicitações. Aguarde um minuto e tente novamente.');
+      if (resp.status === 413) throw new FalhaHttp('O envio excede o tamanho permitido.');
+      if (resp.status < 500 || ['previsao', 'geocodificacao', 'cep', 'capacidade_temporaria', 'capacidade_foto',
+          'modelo_indisponivel'].includes(dados?.codigo)) {
+        if (typeof dados?.erro === 'string') throw new FalhaHttp(dados.erro);
+      }
+      throw new FalhaHttp([502, 503, 504].includes(resp.status) ? recuperacao : 'O AquaVita não conseguiu concluir a operação. Tente novamente.');
+    }
+    if (formato === 'json' && dados) return dados;
+    if (formato === 'pdf' && contentType === 'application/pdf') {
+      const arquivo = await resp.blob();
+      if (arquivo.size > 5 && await arquivo.slice(0, 5).text() === '%PDF-') return arquivo;
+    }
+    throw new FalhaHttp(recuperacao);
+  }
   // rola SÓ a área do chat até a última mensagem
   const fim = () => requestAnimationFrame(() => msgs.scrollTo({ top: msgs.scrollHeight, behavior: 'smooth' }));
   const abrirJanela = () => document.body.classList.add('sheet-open');
@@ -281,7 +316,7 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
   $('#plants').innerHTML = Array.from({ length: 21 }, (_, i) => { const x = 30 + i * 70;
     return `<g class="plant"><path d="M${x} 150 q-4 -30 -16 -38 q14 2 16 20 q2 -26 18 -34 q-6 18 -18 34 z" fill="#4f7a3a"/><circle cx="${x + 10}" cy="128" r="5" fill="#d4433a"/></g>`; }).join('');
 
-  fetch(API + '/saude').then(r => r.json()).then(s => {
+  fetch(API + '/saude', { signal: AbortSignal.timeout(15000) }).then(r => lerResposta(r)).then(s => {
     if (!s.cultivo_ligado) $('#foot').textContent = 'Não substitui um agrônomo · chat de dúvidas indisponível';
     $('#privacidade-foto').hidden = !s.segunda_opiniao_ligada;
   }).catch(() => document.body.classList.add('offline'));
@@ -315,31 +350,46 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
   $('#nome').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); definirNome($('#nome').value); } };
   $('#localpula').onclick = () => passo(3);
   const avisoLocal = t => { const m = $('#localmsg'); m.textContent = t; m.hidden = !t; };
+  const medida = (v, unidade) => Number.isFinite(v) ? Math.round(v) + unidade : '—';
+
+  function opcaoMunicipio(item) {
+    // Aceita a forma antiga em caso de versões diferentes durante um deploy.
+    if (typeof item === 'string' && item.length <= 100 && /^.+, [A-Z]{2}$/.test(item))
+      return { nome: item, pedido: { cidade: item } };
+    if (!item || typeof item.municipio !== 'string' || !item.municipio.trim() || item.municipio.length > 90
+      || !/^[A-Z]{2}$/.test(item.uf) || !Number.isFinite(item.lat) || !Number.isFinite(item.lon)
+      || Math.abs(item.lat) > 90 || Math.abs(item.lon) > 180) return null;
+    const nome = `${item.municipio}, ${item.uf}`;
+    return { nome, pedido: { lat: item.lat, lon: item.lon, nome } };
+  }
 
   async function buscarClima(pedido) {
     avisoLocal(''); $('#opcoeslocais').replaceChildren();
     $$('#geo,#cepok').forEach(b => b.disabled = true);
     try {
-      const x = await fetch(API + '/clima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pedido), signal: AbortSignal.timeout(42000) });
-      const c = await x.json();
-      if (!c.ok) {
+      const x = await fetch(API + '/clima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pedido), signal: AbortSignal.timeout(60000) });
+      const c = await lerResposta(x, 'json', [409]);
+      if (x.status === 409 && c.codigo === 'local_ambiguo') {
         if ($('#passo2').hidden) passo(2);
-        avisoLocal(c.erro || 'Não achei esse lugar.');
-        for (const [lat, lon, nome] of c.opcoes || []) {
+        const opcoes = Array.isArray(c.opcoes) ? c.opcoes.slice(0, 8).map(opcaoMunicipio).filter(Boolean) : [];
+        avisoLocal(opcoes.length ? 'Escolha a localidade correspondente.' : 'Informe o nome da cidade e a UF para continuar.');
+        for (const { nome, pedido } of opcoes) {
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'btnl'; b.textContent = nome;
-          b.onclick = () => buscarClima({ lat, lon, nome });
+          b.onclick = () => buscarClima(pedido);
           $('#opcoeslocais').append(b);
         }
         return;
       }
+      if (!c.ok || !c.agora || !Array.isArray(c.dias) || !Array.isArray(c.alertas)
+          || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) throw new FalhaHttp(recuperacao);
       LOCAL = { lat: c.lat, lon: c.lon, nome: c.local || '' };
-      $('#tabclima').textContent = `${c.agora.icone} ${Math.round(c.agora.temperatura)}°${c.local ? ' · ' + c.local.split(',')[0] : ''}`;
+      $('#tabclima').textContent = `${c.agora.icone} ${medida(c.agora.temperatura, '°')}${c.local ? ' · ' + c.local.split(',')[0] : ''}`;
       if (!$('#passo2').hidden) passo(3);
       mostrarClima(c);
-    } catch {
+    } catch (erro) {
       if ($('#passo2').hidden) passo(2);
-      avisoLocal('A consulta climática não respondeu. Tente novamente.');
+      avisoLocal(mensagemFalha(erro, 'Não consegui consultar o clima. Tente novamente.'));
     }
     finally { $$('#geo,#cepok').forEach(b => b.disabled = false); }
   }
@@ -372,9 +422,9 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
     const dia = (d, i) => i === 0 ? 'hoje' : new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
     const a = c.agora;
     bot(`<div class="bubble"><div class="agentes"><span>🌦️ clima da sua região</span></div>
-      <div class="tempo"><div class="agora"><span class="ic">${a.icone}</span><div><span class="t">${Math.round(a.temperatura)}°C</span>
-        <small>${esc(c.local || 'sua região')} · ${esc(a.descricao)} · umidade ${Math.round(a.umidade)}%</small></div></div>
-      <div class="dias">${c.dias.map((d, i) => `<div class="dia"><b>${dia(d.data, i)}</b><span class="ic">${d.icone}</span>${Math.round(d.min)}° / ${Math.round(d.max)}°<br>🌧️ ${Math.round(d.chuva_mm)} mm</div>`).join('')}</div></div>
+      <div class="tempo"><div class="agora"><span class="ic">${esc(a.icone)}</span><div><span class="t">${medida(a.temperatura, '°C')}</span>
+        <small>${esc(c.local || 'sua região')} · ${esc(a.descricao)} · umidade ${medida(a.umidade, '%')}</small></div></div>
+      <div class="dias">${c.dias.map((d, i) => `<div class="dia"><b>${dia(d.data, i)}</b><span class="ic">${esc(d.icone)}</span>${medida(d.min, '°')} / ${medida(d.max, '°')}<br>🌧️ ${medida(d.chuva_mm, ' mm')}</div>`).join('')}</div></div>
       ${c.alertas.length ? listaAlertas(c.alertas) : `<p class="what">${esc(comNome('Nenhum alerta de clima para o morango nos próximos dias. 🌿'))}</p>`}
       ${CREDITO}</div>`);
   }
@@ -411,13 +461,16 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
       const [resp] = await Promise.all([fetch(API + '/analisar', {
         method: 'POST', body: dados, signal: AbortSignal.timeout(85000)
       }), sleep(300)]);
-      r = await resp.json();
-      if (!resp.ok) throw new Error(r.erro || 'Erro no servidor');
+      r = await lerResposta(resp);
+      if (!['folha_boa', 'folha_ruim', 'incerto'].includes(r.classe) || !Array.isArray(r.dicas))
+        throw new FalhaHttp(recuperacao);
     } catch (e) {
       parar();
-      const msg = e.name === 'TimeoutError' ? 'A análise demorou demais. Tente de novo daqui a pouco.'
-        : e instanceof TypeError ? 'Não consegui falar com o servidor. Ele está ligado?' : e.message;
-      bot(`<div class="bubble"><div class="warn erro">⚠️ ${esc(msg)}</div><div class="acoes"><button class="again" type="button">📷 Tentar outra foto</button></div></div>`).querySelector('.again').onclick = () => pick(caso);
+      const msg = mensagemFalha(e, 'Não consegui concluir a análise. Tente novamente.');
+      const el = bot(`<div class="bubble"><div class="warn erro">⚠️ ${esc(msg)}</div><div class="acoes">
+        <button class="retry" type="button">Tentar novamente</button><button class="again" type="button">📷 Tentar outra foto</button></div></div>`);
+      el.querySelector('.retry').onclick = () => { el.remove(); enviarFoto(f, caso); };
+      el.querySelector('.again').onclick = () => pick(caso);
       return;
     } finally { fotoOcupada = false; }
     parar(); mostrarResultado(r, url);
@@ -456,7 +509,7 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
       ${r.pedir_nova_foto ? '<button class="again" type="button">📷 Enviar outra foto</button>' : ''}
         ${r.relatorio ? '<button class="pdf" type="button">📄 Baixar relatório PDF</button>' : ''}
         ${ruim || r.limite_fotos ? '<button class="contatos" type="button">Buscar agrônomos</button>' : ''}
-        ${!r.nao_e_folha && r.achou_folha ? '<button class="sobre-foto" type="button">Conversar sobre a foto</button>' : ''}
+        ${!r.nao_e_folha && !r.especie_indeterminada && r.achou_folha ? '<button class="sobre-foto" type="button">Conversar sobre a foto</button>' : ''}
         ${r.perguntas_saudavel ? '<button class="tempo-folha" type="button">Ver clima</button><button class="dicas-folha" type="button">Dicas de cultivo</button>' : ''}
       </div></div>`);
     const again = el.querySelector('.again');
@@ -474,13 +527,12 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
       pdf.disabled = true;
       try {
         const resposta = await fetch(r.relatorio, { signal: AbortSignal.timeout(20000) });
-        if (!resposta.ok) throw new Error((await resposta.json()).erro);
-        const url = URL.createObjectURL(await resposta.blob());
+        const url = URL.createObjectURL(await lerResposta(resposta, 'pdf'));
         const link = document.createElement('a');
         link.href = url; link.download = `relatorio-${r.relatorio.split('/').pop()}.pdf`; link.click();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
       } catch (erro) {
-        bot(`<div class="bubble"><p class="warn">${esc(erro.message || 'O relatório está indisponível.')}</p></div>`);
+        bot(`<div class="bubble"><p class="warn">${esc(mensagemFalha(erro, 'O relatório está indisponível.'))}</p></div>`);
       } finally { pdf.disabled = false; }
     };
   }
@@ -509,8 +561,7 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
       try {
         const resp = await fetch('/agronomos/buscar', {method:'POST', headers:{'Content-Type':'application/json'},
           body: JSON.stringify({cidade:form.elements.cidade.value}), signal: AbortSignal.timeout(15000)});
-        const dados = await resp.json();
-        if (!resp.ok) throw new Error(dados.erro);
+        const dados = await lerResposta(resp);
         const mensagens = { nao_configurado: 'Busca integrada sem configuração.',
           indisponivel: 'Busca integrada indisponível agora.', sem_resultados: 'Nenhum contato encontrado para esta cidade.' };
         saida.innerHTML = (dados.agronomos || []).map(c => `<div class="src"><b>${esc(c.nome)}</b>
@@ -520,7 +571,7 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
         if (dados.agronomos?.length) saida.insertAdjacentHTML('beforeend', '<small>Fonte: Google Maps. Consulte o registro no CREA antes de contratar.</small>');
         if (seguro(dados.busca_externa)) saida.insertAdjacentHTML('beforeend',
           `<p><a href="${esc(dados.busca_externa)}" target="_blank" rel="noopener noreferrer">Buscar diretamente no Google Maps ↗</a></p>`);
-      } catch (erro) { saida.textContent = erro.message || 'Não consegui buscar contatos agora.'; }
+      } catch (erro) { saida.textContent = mensagemFalha(erro, 'Não consegui buscar contatos agora.'); }
       finally { botao.disabled = false; fim(); }
     };
     form.elements.cidade.focus();
@@ -587,9 +638,16 @@ body.sheet-open .backdrop{opacity:1}body.sheet-open .sheetpanel{transform:none}
     $('#send').disabled = true;
     const parar = typing(['Lendo sua pergunta…', 'Procurando nas publicações…', 'Conferindo as fontes…', 'Escrevendo a resposta…']);
     let resp;
-    try { const [x] = await Promise.all([fetch(API + '/perguntar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto, nome: NOME, local: LOCAL, conversa: CONVERSA }), signal: AbortSignal.timeout(95000) }), sleep(300)]); resp = await x.json(); }
-    catch { resp = { aviso: true, resposta: 'Não consegui falar com o servidor. Ele está ligado?' }; }
-    parar(); textoOcupado = false; $('#send').disabled = false;
+    try {
+      const [x] = await Promise.all([fetch(API + '/perguntar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto, nome: NOME, local: LOCAL, conversa: CONVERSA }), signal: AbortSignal.timeout(95000) }), sleep(300)]);
+      resp = await lerResposta(x);
+      if (typeof resp.resposta !== 'string') throw new FalhaHttp(recuperacao);
+    } catch (erro) {
+      const el = bot(`<div class="bubble"><div class="warn">⚠️ ${esc(mensagemFalha(erro, 'Não consegui enviar a pergunta.'))}</div>
+        <button class="again" type="button">Repetir pergunta</button></div>`);
+      el.querySelector('.again').onclick = () => { el.remove(); perguntar(texto); };
+      return;
+    } finally { parar(); textoOcupado = false; $('#send').disabled = false; }
     if (resp.aviso || resp.erro) { bot(`<div class="bubble"><div class="warn" style="margin:0">⚠️ ${esc(resp.resposta || resp.erro)}</div></div>`); return; }
     if (resp.buscar_agronomos) { mostrarBusca(); return; }
     const fontes = resp.fontes || [];

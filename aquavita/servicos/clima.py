@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import math
+import socket
 import re
 import time
 import unicodedata
@@ -79,19 +80,45 @@ def calcular_acumulado_previsao(previsao: list[dict]) -> Optional[float]:
 TIMEOUT_HTTP = (3, 6)
 MAX_TENTATIVAS_HTTP = 2
 
+
+def categoria_http(exc):
+    if isinstance(exc, requests.exceptions.SSLError):
+        return "tls"
+    if isinstance(exc, requests.ConnectTimeout):
+        return "timeout_conexao"
+    if isinstance(exc, requests.ReadTimeout):
+        return "timeout_leitura"
+    pendentes, vistos = [exc], set()
+    while pendentes:
+        erro = pendentes.pop()
+        if id(erro) in vistos:
+            continue
+        vistos.add(id(erro))
+        if isinstance(erro, socket.gaierror) or type(erro).__name__ == "NameResolutionError":
+            return "dns"
+        causas = (erro.__cause__, erro.__context__, getattr(erro, "reason", None), *erro.args)
+        pendentes.extend(e for e in causas if isinstance(e, BaseException))
+    if isinstance(exc, requests.Timeout):
+        return "timeout"
+    if isinstance(exc, requests.ConnectionError):
+        return "conexao"
+    return "http" if isinstance(exc, requests.HTTPError) else "transporte"
+
 def _get_com_retry(url: str, *, http_get=None, params=None,
                    timeout=TIMEOUT_HTTP,
                    sleep_fn: Callable[[float], Any] = time.sleep,
                    etapa: str = "http",
-                   on_http_attempt: Optional[Callable[[dict], Any]] = None):
+                   on_http_attempt: Optional[Callable[[dict], Any]] = None,
+                   tentativas=MAX_TENTATIVAS_HTTP):
     """Repetição limitada em falhas temporárias. Telemetria por tentativa real.
 
     Callback recebe etapa, tentativa, duração, status ou erro, sem dados privados.
     """
     buscar = http_get if http_get is not None else requests.get
-    for tentativa in range(1, MAX_TENTATIVAS_HTTP + 1):
+    for tentativa in range(1, tentativas + 1):
         inicio = time.perf_counter()
         evento = {"etapa": etapa, "tentativa": tentativa}
+        espera = min(0.5 * tentativa, 2)
         try:
             resposta = buscar(url, params=params, timeout=timeout)
             resposta.raise_for_status()
@@ -100,18 +127,26 @@ def _get_com_retry(url: str, *, http_get=None, params=None,
         except requests.HTTPError as exc:
             codigo = exc.response.status_code if exc.response is not None else None
             evento.update({"resultado": "erro_http", "http_status": codigo})
-            if codigo not in {429, 500, 502, 503, 504} or tentativa == MAX_TENTATIVAS_HTTP:
+            if codigo not in {429, 500, 502, 503, 504} or tentativa == tentativas:
                 raise
-        except (requests.Timeout, requests.ConnectionError) as exc:
-            evento.update({"resultado": "erro_rede", "tipo_erro": type(exc).__name__})
-            if tentativa == MAX_TENTATIVAS_HTTP:
+            retry_after = exc.response.headers.get("Retry-After", "")
+            if retry_after:
+                if not retry_after.isascii() or not retry_after.isdecimal() or len(retry_after) > 1 or int(retry_after) > 2:
+                    raise
+                espera = max(espera, int(retry_after))
+            elif codigo == 429:
+                raise
+        except requests.RequestException as exc:
+            categoria = categoria_http(exc)
+            evento.update({"resultado": "erro_rede", "tipo_erro": categoria})
+            if categoria in {"tls", "transporte"} or tentativa == tentativas:
                 raise
         finally:
             evento["duracao_ms"] = round((time.perf_counter()-inicio)*1000, 1)
             if on_http_attempt is not None:
                 on_http_attempt(evento)
         # Espera curta entre tentativas; não repete todo o agente nem o Gemini.
-        sleep_fn(1)
+        sleep_fn(espera)
     raise AssertionError("Fluxo de tentativas inesperado")
 
 

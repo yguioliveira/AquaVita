@@ -12,16 +12,26 @@ servidor e não é salva em lugar nenhum. O cache guarda só o clima por posiç�
 As regras de risco são orientações gerais, não diagnóstico.
 """
 import math, re, time, threading
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+import logging
 import requests
-from aquavita.servicos.clima import _get_com_retry, calcular_acumulado_previsao, dia_semana_pt, normalizar
+from aquavita.servicos.clima import _get_com_retry, calcular_acumulado_previsao, categoria_http, dia_semana_pt, normalizar
+
+_LOG = logging.getLogger(__name__)
 
 URL_PREVISAO = "https://api.open-meteo.com/v1/forecast"
 URL_CIDADE = "https://geocoding-api.open-meteo.com/v1/search"
 FONTE = {"nome": "Open-Meteo.com", "link": "https://open-meteo.com/", "licenca": "CC BY 4.0"}
 CACHE_MIN = 30
 _cache, _trava = {}, threading.Lock()
+
+
+def limpar_expirados():
+    limite = time.monotonic() - CACHE_MIN * 60
+    with _trava:
+        for chave in [k for k, (instante, _) in _cache.items() if instante <= limite]:
+            del _cache[chave]
 
 DESCRICAO = {0: "céu limpo", 1: "quase limpo", 2: "parcialmente nublado", 3: "nublado", 45: "neblina", 48: "neblina",
              51: "garoa fraca", 53: "garoa", 55: "garoa forte", 56: "garoa gelada", 57: "garoa gelada",
@@ -39,21 +49,41 @@ def _icone(cod):
     return "🌧️"
 
 
-def _get(url, params, timeout=8):
+def _get(url, params):
     etapa = ("geocodificacao" if url == URL_CIDADE else "previsao" if url == URL_PREVISAO else "cep")
+    provedor = {"geocodificacao": "geocoding-api.open-meteo.com", "previsao": "api.open-meteo.com",
+                "cep": "viacep.com.br"}[etapa]
+
+    def registrar(evento):
+        _LOG.info("clima host=%s etapa=%s tentativa=%d resultado=%s http=%s rede=%s ms=%.1f",
+                  provedor, etapa, evento["tentativa"], evento["resultado"], evento.get("http_status", "-"),
+                  evento.get("tipo_erro", "-"), evento["duracao_ms"])
+
     try:
-        dados = _get_com_retry(url, params=params, timeout=(3, timeout)).json()
-        if not isinstance(dados, dict) or dados.get("error"):
-            raise ValueError("Resposta inválida")
-        return dados
-    except (requests.RequestException, ValueError) as erro:
-        raise FalhaClima(etapa, type(erro).__name__) from erro
+        resposta = _get_com_retry(url, params=params, timeout=(3, 5) if etapa == "previsao" else (2, 4),
+                                 etapa=etapa, on_http_attempt=registrar,
+                                 tentativas=3 if etapa == "previsao" else 2)
+    except requests.HTTPError as erro:
+        raise FalhaClima(etapa, "http", erro.response.status_code if erro.response is not None else None) from erro
+    except requests.RequestException as erro:
+        raise FalhaClima(etapa, categoria_http(erro)) from erro
+    tipo = resposta.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+    if tipo != "application/json" and not tipo.endswith("+json"):
+        raise FalhaClima(etapa, "tipo_resposta", resposta.status_code)
+    try:
+        dados = resposta.json()
+    except ValueError as erro:
+        raise FalhaClima(etapa, "json_invalido", resposta.status_code) from erro
+    if not isinstance(dados, dict) or dados.get("error"):
+        raise FalhaClima(etapa, "resposta_invalida", resposta.status_code)
+    return dados
 
 
 class FalhaClima(Exception):
-    def __init__(self, etapa, categoria):
+    def __init__(self, etapa, categoria, http_status=None):
         self.etapa = etapa
         self.categoria = categoria
+        self.http_status = http_status
 
 
 class LocalAmbiguo(Exception):
@@ -91,20 +121,35 @@ def buscar_cidade(nome, uf=None):
     if len(nome) < 2 or (uf and not estado):
         raise ValueError("Informe o município e uma UF brasileira válida.")
     dados = _get(URL_CIDADE, {"name": nome, "count": 100, "language": "pt", "countryCode": "BR"})
-    res = [r for r in (dados.get("results") or []) if r.get("country_code") == "BR"
+    resultados = dados.get("results") or []
+    if not isinstance(resultados, list):
+        raise FalhaClima("geocodificacao", "estrutura_resultados", 200)
+    res = [r for r in resultados if isinstance(r, dict) and r.get("country_code") == "BR"
+           and isinstance(r.get("name"), str) and isinstance(r.get("admin1"), str)
            and r.get("admin1") in SIGLA and normalizar(r.get("name", "")) == normalizar(nome)
            and (not estado or normalizar(r.get("admin1", "")) == normalizar(estado))]
     if not res:
         return None
     # Agrupa variantes de um mesmo município e prioriza sua sede/capital.
     cidades = {}
-    for r in sorted(res, key=lambda x: (str(x.get("feature_code", "")).startswith("PPLA"),
-                                        int(x.get("population") or 0)), reverse=True):
-        local = f"{r['name']}, {SIGLA[r['admin1']]}"
-        cidades.setdefault(local, (r["latitude"], r["longitude"], local))
+    def prioridade(item):
+        pop = item.get("population")
+        return str(item.get("feature_code", "")).startswith(("PPLA", "PPLC")), pop if type(pop) is int else 0
+
+    for r in sorted(res, key=prioridade, reverse=True):
+        try:
+            lat, lon = arredondar(r["latitude"], r["longitude"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        sigla = SIGLA[r["admin1"]]
+        local = f"{r['name']}, {sigla}"
+        cidades.setdefault(local, {"municipio": r["name"], "uf": sigla, "lat": lat, "lon": lon})
+    if not cidades:
+        raise FalhaClima("geocodificacao", "coordenadas_invalidas", 200)
     if len(cidades) > 1:
-        raise LocalAmbiguo(list(cidades)[:8])
-    return next(iter(cidades.values()))
+        raise LocalAmbiguo(list(cidades.values())[:8])
+    local, item = next(iter(cidades.items()))
+    return item["lat"], item["lon"], local
 
 
 def buscar_cep(cep):
@@ -123,7 +168,7 @@ def buscar_clima(lat, lon):
     chave = arredondar(lat, lon)
     with _trava:
         item = _cache.get(chave)
-        if item and time.time() - item[0] < CACHE_MIN * 60:
+        if item and time.monotonic() - item[0] < CACHE_MIN * 60:
             return item[1]
     d = _get(URL_PREVISAO, {
         "latitude": chave[0], "longitude": chave[1], "timezone": "auto", "forecast_days": 7, "past_days": 7,
@@ -133,23 +178,31 @@ def buscar_clima(lat, lon):
     })
     try:
         clima = _formatar(d)
-    except (KeyError, IndexError, TypeError, ValueError) as erro:
-        raise FalhaClima("previsao", "resposta_incompleta") from erro
+    except FalhaClima:
+        raise
+    except (KeyError, IndexError, TypeError, ValueError, ZoneInfoNotFoundError) as erro:
+        raise FalhaClima("previsao", "estrutura_previsao", 200) from erro
     clima["alertas"] = avaliar_riscos(clima)
     with _trava:
         if len(_cache) >= 128:
             _cache.pop(next(iter(_cache)))
-        _cache[chave] = (time.time(), clima)
+        _cache[chave] = (time.monotonic(), clima)
     return clima
 
 
 def _formatar(d):
     c, dia = d["current"], d["daily"]
     datas = dia["time"]
-    hoje = str(c["time"])[:10]
-    corte = datas.index(hoje)
-    if corte != 7 or len(datas) != 14:
-        raise ValueError("Janela climática incompleta")
+    dia_atual = date.fromisoformat(str(c["time"])[:10])
+    if len(datas) == 14:
+        data_grade = date.fromisoformat(datas[7])
+        # Na virada, as condições atuais podem anteceder a grade diária.
+        if data_grade == datetime.now(ZoneInfo(d["timezone"])).date() and dia_atual == data_grade - timedelta(days=1):
+            dia_atual = data_grade
+    esperadas = [(dia_atual + timedelta(days=i)).isoformat() for i in range(-7, 7)]
+    if datas != esperadas:
+        raise FalhaClima("previsao", "janela_incompleta", 200)
+    corte = 7
 
     def valor(campo, i):
         serie = dia.get(campo) or []
@@ -163,12 +216,13 @@ def _formatar(d):
     clima = {
         "agora": {"temperatura": c.get("temperature_2m"), "umidade": c.get("relative_humidity_2m"),
                   "chuva_mm": c.get("precipitation"), "codigo": c.get("weather_code"),
-                  "descricao": DESCRICAO.get(c.get("weather_code"), ""), "icone": _icone(c.get("weather_code") or 0)},
+                  "descricao": DESCRICAO.get(c.get("weather_code"), ""), "icone": _icone(c["weather_code"]) if type(c.get("weather_code")) is int else "—"},
         "dias": [{"data": dia["time"][i],
                   "max": valor("temperature_2m_max", i), "min": valor("temperature_2m_min", i),
                   "chuva_mm": valor("precipitation_sum", i), "chance_chuva": valor("precipitation_probability_max", i),
                   "umidade": valor("relative_humidity_2m_mean", i), "codigo": valor("weather_code", i),
-                  "icone": _icone(valor("weather_code", i) or 0), "descricao": DESCRICAO.get(valor("weather_code", i), "")}
+                  "icone": _icone(codigo) if (codigo := valor("weather_code", i)) is not None else "—",
+                  "descricao": DESCRICAO.get(codigo, "")}
                  for i in range(corte, corte + 3)],
         "historico": serie[:corte], "previsao_7_dias": serie[corte:],
         "fuso_horario": d["timezone"],
@@ -203,15 +257,18 @@ def avaliar_riscos(clima):
     if mins and min(mins) <= 3:
         alertas.append({"tipo": "geada", "titulo": "Risco de geada",
                         "texto": f"A mínima prevista é {min(mins):.0f} °C. Cubra o canteiro à noite (manta ou túnel) e retire de manhã."})
-    chuva_total = sum(x["chuva_mm"] or 0 for x in dias)
-    chance = max([x["chance_chuva"] or 0 for x in dias] or [0])
-    if chuva_total >= 5 or chance >= 70:
+    chuva = [x["chuva_mm"] for x in dias]
+    chuva_total = sum(chuva) if chuva and all(v is not None for v in chuva) else None
+    chance = max((x["chance_chuva"] for x in dias if x["chance_chuva"] is not None), default=0)
+    if (chuva_total is not None and chuva_total >= 5) or chance >= 70:
+        resumo = f"Cerca de {chuva_total:.0f} mm nos próximos 3 dias." if chuva_total is not None else "Há chance de chuva nos próximos dias."
         alertas.append({"tipo": "chuva", "titulo": "Chuva prevista",
-                        "texto": f"Cerca de {chuva_total:.0f} mm nos próximos 3 dias. Folha e fruto molhados favorecem "
+                        "texto": f"{resumo} Folha e fruto molhados favorecem "
                                  "fungos como o mofo-cinzento: proteja do respingo e deixe o ar circular."})
     umid = [u for u in [a["umidade"]] + [x["umidade"] for x in dias] if u is not None]
     temp_media = [(x["max"] + x["min"]) / 2 for x in dias if x["max"] is not None and x["min"] is not None]
-    if umid and temp_media and max(umid) >= 60 and any(15 <= t <= 27 for t in temp_media) and chuva_total < 15:
+    if (chuva_total is not None and umid and temp_media and max(umid) >= 60
+            and any(15 <= t <= 27 for t in temp_media) and chuva_total < 15):
         alertas.append({"tipo": "oidio", "titulo": "Clima bom para o oídio",
                         "texto": "Temperatura amena com ar úmido favorece o oídio (pó branco nas folhas). "
                                  "Olhe as folhas, também por baixo, nos próximos dias."})

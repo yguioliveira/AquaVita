@@ -53,7 +53,7 @@ def _e(t):
 
 
 def _img(b64, largura):
-    dados = base64.b64decode(b64.split(",", 1)[1])
+    dados = b64 if isinstance(b64, bytes) else base64.b64decode(b64.split(",", 1)[1])
     with Image.open(io.BytesIO(dados)) as imagem:
         w, h = imagem.size
     largura = min(largura, 105 * mm * w / h)

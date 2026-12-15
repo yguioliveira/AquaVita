@@ -43,6 +43,10 @@ FORMATOS_FOTO = ("JPEG", "PNG", "WEBP", "BMP", "AVIF", "HEIF")
 class FotoInvalida(ValueError):
     pass
 
+
+class FotoSemMargem(RuntimeError):
+    pass
+
 PASTA_APP = os.path.dirname(os.path.abspath(__file__))
 PASTA_MODELO = os.path.join(PASTA_APP, "modelo")
 
@@ -314,7 +318,7 @@ def carregar_modelo(caminho=None):
 # ======================================================================
 # Foto -> resultado
 # ======================================================================
-def abrir_foto(arquivo):
+def abrir_foto(arquivo, *, cabe=None):
     """Igual ao treino: gira conforme o celular (EXIF) e fundo transparente vira branco."""
     try:
         Image.init()
@@ -325,21 +329,34 @@ def abrir_foto(arquivo):
             if min(original.size) < 32:
                 raise FotoInvalida("Use uma foto com pelo menos 32 pixels de largura e altura.")
             if original.format == "JPEG":
-                original.draft("RGB", (2 * LADO_MAXIMO_FOTO, 2 * LADO_MAXIMO_FOTO))
-            im = ImageOps.exif_transpose(original)
+                # Aproveita o redimensionamento do decodificador JPEG perto do limite de trabalho.
+                escala = min(1, 1920 / max(original.size))
+                original.draft("RGB", tuple(max(1, round(lado * escala)) for lado in original.size))
+            # PNG/HEIF podem precisar de mais de um buffer durante a decodificação.
+            pixels = original.width * original.height
+            custo = pixels * (5 if original.format == "JPEG" else 9) + 12_000_000
+            if cabe is not None and not cabe(custo):
+                raise FotoSemMargem
+            if max(original.size) > LADO_MAXIMO_FOTO:
+                original.thumbnail((LADO_MAXIMO_FOTO, LADO_MAXIMO_FOTO), Image.LANCZOS)
+            original.load()
+            ImageOps.exif_transpose(original, in_place=True)
+            im = original
     except (OSError, Image.DecompressionBombError, SyntaxError) as erro:
         raise FotoInvalida("Não consegui abrir essa imagem. Envie uma foto estática em JPG, PNG ou WebP.") from erro
     if im.mode in ("RGBA", "LA", "P"):
         im = im.convert("RGBA")
-        fundo = Image.new("RGBA", im.size, (255, 255, 255, 255))
-        im = Image.alpha_composite(fundo, im)
-    im = im.convert("RGB")
-    if max(im.size) > LADO_MAXIMO_FOTO:
-        im.thumbnail((LADO_MAXIMO_FOTO, LADO_MAXIMO_FOTO), Image.LANCZOS)
-    return im
+        fundo = Image.new("RGB", im.size, (255, 255, 255))
+        fundo.paste(im, mask=im.getchannel("A"))
+        return fundo
+    return im if im.mode == "RGB" else im.convert("RGB")
 
 
 def preparar(im):
+    if max(im.size) > 512:
+        # O mesmo filtro TensorFlow atua de forma independente em cada canal.
+        return np.stack([tf.image.resize(np.asarray(im.getchannel(c))[..., None], TAMANHO,
+                                         antialias=True).numpy()[..., 0] for c in "RGB"], axis=-1)
     return tf.image.resize(np.asarray(im, dtype=np.float32), TAMANHO, antialias=True).numpy()
 
 
@@ -392,8 +409,10 @@ def decidir(q_inteira, q, fracao_borrada=0.0, pontos=0.0):
     return classe, conf, i, obs
 
 def grad_cam(m, arr, classe_idx):
-    with tf.GradientTape() as tape:
-        saida_conv, pred = m["modelo_cam"]([arr[None]], training=False)
+    entrada = tf.convert_to_tensor(arr[None])
+    with tf.GradientTape(watch_accessed_variables=False) as tape:
+        tape.watch(entrada)
+        saida_conv, pred = m["modelo_cam"]([entrada], training=False)
         alvo = pred[:, classe_idx]
     grads = tape.gradient(alvo, saida_conv)
     pesos = tf.reduce_mean(grads, axis=(0, 1, 2))
@@ -403,11 +422,10 @@ def grad_cam(m, arr, classe_idx):
 
 
 # ---------- imagens que vão para o app ----------
-def _png_base64(im, lado=None):
-    if lado:
-        im = im.copy(); im.thumbnail((lado, lado), Image.LANCZOS)
-    buf = io.BytesIO(); im.save(buf, "JPEG", quality=85)
-    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+def _png_base64(im):
+    with io.BytesIO() as buf:
+        im.save(buf, "JPEG", quality=85)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getbuffer()).decode()
 
 
 def _cores_calor(mapa):
@@ -424,12 +442,11 @@ COR_RUIM, COR_BOA, COR_DUVIDA = (214, 39, 40), (44, 160, 44), (255, 191, 0)
 
 def _foto_com_quadrados(im, caixas, q, mascaras, i_decidiu):
     folha, morango, flor = mascaras
-    base = im.copy()
     camada = np.zeros(folha.shape + (4,), np.uint8)
     camada[folha] = (26, 204, 51, 70)
     camada[morango | flor] = (255, 0, 0, 120)
     camada = Image.fromarray(camada, "RGBA").resize(im.size, Image.NEAREST)
-    base = Image.alpha_composite(base.convert("RGBA"), camada).convert("RGB")
+    base = Image.alpha_composite(im.convert("RGBA"), camada).convert("RGB")
     d = ImageDraw.Draw(base)
     esp = max(3, round(max(im.size) / 220))
     for j, (c, p) in enumerate(zip(caixas, q)):
@@ -440,7 +457,7 @@ def _foto_com_quadrados(im, caixas, q, mascaras, i_decidiu):
 
 def _mapa_na_foto(im, caixa, mapa):
     """Foto inteira com o mapa de calor pintado só no pedaço que decidiu (ou na foto toda) e uma moldura."""
-    base = im.convert("RGB").copy()
+    base = im.copy()
     x0, y0, x1, y1 = caixa if caixa is not None else (0, 0, im.width, im.height)
     pedaco = base.crop((x0, y0, x1, y1))
     calor = Image.fromarray(_cores_calor(mapa)).resize(pedaco.size, Image.BILINEAR)
@@ -462,7 +479,9 @@ def analisar(m, arquivo, com_imagens=True, com_evidencia=False, da_moldura=False
         im = im.crop(tuple(round(v * lado) for v, lado in zip(caixa_moldura, im.size * 2)))
     caixas, mascaras = quadrados_de_folha(im)
     lote = np.stack([preparar(im)] + [preparar(im.crop(c)) for c in caixas])
-    q_todos = m["modelo"](lote, training=False).numpy()[:, RUIM]
+    # Limita a memória de ativações da CNN, especialmente na primeira camada.
+    q_todos = np.concatenate([m["modelo"](lote[j:j+2], training=False).numpy()[:, RUIM]
+                              for j in range(0, len(lote), 2)])
     q_inteira, q = float(q_todos[0]), q_todos[1:]
     borrada = NITIDEZ.get("fracao_borrada", 0.0)
     pontos = pontos_brancos(im)
@@ -484,11 +503,14 @@ def analisar(m, arquivo, com_imagens=True, com_evidencia=False, da_moldura=False
         quadrado = Image.fromarray(arr.astype(np.uint8)).resize((256, 256), Image.LANCZOS)
         calor = Image.fromarray(_cores_calor(mapa)).resize((256, 256), Image.BILINEAR)
         calor = Image.blend(quadrado, calor, 0.45)
+        escala = min(1, 900 / max(im.size))
+        previa = im.resize(tuple(max(1, round(lado * escala)) for lado in im.size), Image.LANCZOS) if escala < 1 else im
+        caixas_previas = [tuple(round(v * escala) for v in caixa) for caixa in caixas]
         resultado_imagens = {
-              "foto_com_quadrados": _png_base64(_foto_com_quadrados(im, caixas, q, mascaras, i), 900),
+              "foto_com_quadrados": _png_base64(_foto_com_quadrados(previa, caixas_previas, q, mascaras, i)),
               "quadrado_que_decidiu": _png_base64(quadrado),
               "mapa_de_calor": _png_base64(calor),
-              "foto_com_mapa": _png_base64(_mapa_na_foto(im, caixas[i] if i is not None else None, mapa), 900),
+              "foto_com_mapa": _png_base64(_mapa_na_foto(previa, caixas_previas[i] if i is not None else None, mapa)),
         }
 
     # 26/11: evidência para o rag_heatmap (só folha_ruim): recorte que decidiu em resolução cheia + Grad-CAM da
@@ -501,7 +523,7 @@ def analisar(m, arquivo, com_imagens=True, com_evidencia=False, da_moldura=False
         escalas = (folha.shape[1] / im.width, folha.shape[0] / im.height)
         x0, y0, x1, y1 = [round(v * esc) for v, esc in zip(caixa, escalas * 2)]
         mascara = folha[y0:max(y0 + 1, y1), x0:max(x0 + 1, x1)]
-        evidencia = {"recorte": np.asarray(im.convert("RGB").crop(caixa)), "cam": np.asarray(cam, np.float32),
+        evidencia = {"recorte": np.asarray(im.crop(caixa)), "cam": np.asarray(cam, np.float32),
                      "mascara": mascara if mascara.any() else None}
 
     return {

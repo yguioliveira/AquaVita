@@ -434,17 +434,30 @@ CITAÇÕES E QUALIDADE:
 Responda em português brasileiro, claro, sem excesso de jargão e sem promessas agronômicas.
 """
 
-REGEX_CLIMA = re.compile(r"\b(clima|meteorolog\w*|previs\w*|chuva\w*|chove\w*|chover|temperatura\w*|tempo\s+(?:nos|na|para|de)\b|proximos?\s+7\s+dias|pr[oó]xima\s+semana)\b", re.I)
+REGEX_TEMPO = re.compile(r"\b(?:hoje|amanha|fim de semana|esta semana|nesta semana|"
+                         r"(?:proxim[oa]s?|ultim[oa]s?)\s+(?:(?:\d+|dois|tres|quatro|cinco|seis|sete)\s+)?"
+                         r"(?:dia[s]?|semana[s]?)|semana (?:que vem|passada))\b")
+REGEX_METEO = re.compile(r"\b(?:clima|meteorolog\w*|chuva\w*|chove\w*|chover|temperatura\w*|"
+                         r"tempo|geada|vento|umidade do ar)\b")
+REGEX_PEDIDO_CLIMA = re.compile(r"\b(?:vai chover|choveu|previsao(?: do tempo| meteorologica| de chuva)?|"
+                                r"historico (?:meteorologico|de chuva|do clima|do tempo)|"
+                                r"(?:clima|tempo|temperatura|chuva|vento)\s+(?:agora|em|na minha|no meu))\b")
 REGEX_CULTIVO = re.compile(r"\b(morang\w*|irrig\w*|reg\w*|vaso\w*|substrato\w*|plant\w*|adub\w*|fertiliz\w*|folha\w*|fruto\w*|solo|canteir\w*|estufa\w*|praga\w*|doen\w*|cultiv\w*|produc\w*)\b", re.I)
 REGEX_SAUDACAO = re.compile(r"^(oi|ol[aá]|bom dia|boa tarde|boa noite)[!.? ]*$",re.I)
 
 def requer_clima(pergunta):
-    texto = normalizar(pergunta)
-    return bool(REGEX_CLIMA.search(texto) or re.search(
-        r"\b(historico|ultimos|anteriores|passad[oa]s?)\b", texto) and
-        re.search(r"\b(tempo|clima|chuv\w*|dias|semana)\b", texto) or
-        re.search(r"\b(irrig\w*|reg\w*)\b", texto) and
-        re.search(r"\b(hoje|amanha|proxim\w*|semana)\b", texto))
+    for trecho in re.findall(r"[^.!?\n]+\??", normalizar(pergunta)):
+        texto = trecho.strip()
+        pedido = "?" in texto or bool(re.match(
+            r"(?:como|qual|quais|quanto|quando|o que|vai|choveu|consulte|mostre|informe|veja|quero saber)\b", texto))
+        geral = re.search(r"\b(?:ideal|adequad[oa]s?|em geral|costuma|normalmente)\b", texto)
+        if REGEX_PEDIDO_CLIMA.search(texto) and (pedido or re.match(r"(?:clima|tempo|previsao|historico)\b", texto)):
+            if not geral or REGEX_TEMPO.search(texto):
+                return True
+        if pedido and REGEX_TEMPO.search(texto) and (REGEX_METEO.search(texto) or
+                re.search(r"\b(?:irrig\w*|rega[sr]?)\b", texto)):
+            return True
+    return False
 
 
 def periodo_clima(pergunta):
@@ -456,19 +469,26 @@ class AgenteCultivoTools:
     def __init__(self):
         self.ultimo_resultado = None
         self.ultima_trilha = []
+        self._ultimo_instante = None
         self.limite_buscas = 2
         self.limite_clima = 1
         self._conversas = OrderedDict()
         self._trava_memoria = Lock()
 
+    def limpar_expirados(self, agora):
+        with self._trava_memoria:
+            for chave, (instante, _) in list(self._conversas.items()):
+                if agora - instante >= 1800:
+                    del self._conversas[chave]
+            if self._ultimo_instante is not None and agora - self._ultimo_instante >= 1800:
+                self.ultimo_resultado, self.ultima_trilha, self._ultimo_instante = None, [], None
+
     def _historico(self, conversa, pergunta):
         if not conversa:
             return []
         agora = time.monotonic()
+        self.limpar_expirados(agora)
         with self._trava_memoria:
-            for chave, (instante, _) in list(self._conversas.items()):
-                if agora - instante > 1800:
-                    del self._conversas[chave]
             _, anteriores = self._conversas.pop(conversa, (agora, []))
             self._conversas[conversa] = (agora, (anteriores + [pergunta])[-6:])
             if len(self._conversas) > 100:
@@ -550,8 +570,10 @@ class AgenteCultivoTools:
                 "metricas": metricas,
                 "trilha_execucao": eventos,
             }
-            self.ultimo_resultado = resultado
-            self.ultima_trilha = eventos
+            with self._trava_memoria:
+                self.ultimo_resultado = resultado
+                self.ultima_trilha = eventos
+                self._ultimo_instante = time.monotonic()
             return resultado
 
         registrar("receber_json", versao=e.versao_contrato, visual=e.analise_visual is not None,
@@ -577,7 +599,8 @@ class AgenteCultivoTools:
         if saudacao:
             return finalizar("saudacao", "Olá! 🍓 Posso ajudar com dúvidas sobre o cultivo de morangos.")
 
-        recordar = bool(re.search(r"\b(mencionei|eu (?:disse|informei|falei)|lembra|qual (?:era|e) o nome do meu)\b", p_norm))
+        recordar = bool(re.search(r"\b(mencionei|informei|eu (?:disse|falei)|lembra|"
+                                  r"qual (?:era|e) o nome (?:do meu|da minha))\b", p_norm))
         if recordar and not clima_solicitado and not re.search(
                 r"\b(como|devo|qual a melhor|recomend|trato|corrigi|controle)\b", p_norm):
             if not anteriores:
@@ -586,8 +609,9 @@ class AgenteCultivoTools:
             return finalizar("respondido", "Você informou nesta conversa:\n\n" +
                              "\n".join(f"- {mensagem}" for mensagem in declaracoes[-3:]))
 
-        if conversa and "?" not in e.pergunta and not re.match(r"(como|qual|quais|quando|onde|por que|o que)\b", p_norm) and re.search(
-                r"\b(meu|minha|uso|usamos|tenho|temos|cultivo|cultivamos)\b", p_norm) and cultivo_solicitado:
+        if conversa and "?" not in e.pergunta and not re.search(
+                r"(?:^|[.!]\s*)(como|qual|quais|quando|onde|por que|o que)\b", p_norm) and re.search(
+                r"\b(meu|minha|uso|usamos|utilizo|utilizamos|tenho|temos|cultivo|cultivamos)\b", p_norm) and cultivo_solicitado:
             return finalizar("respondido", "Entendi. Vou considerar essas informações nesta conversa.")
 
         @tool("consultar_rag")
@@ -720,7 +744,8 @@ class AgenteCultivoTools:
             entrada_para_modelo, ensure_ascii=False)
         texto += ("\nUse o histórico apenas como contexto atribuído ao produtor. Para recordar fatos declarados, "
                   "use as mensagens anteriores. Para recomendações técnicas, use RAG novamente e cite junto à afirmação "
-                  "somente trechos que a sustentem diretamente.")
+                  "somente trechos que a sustentem diretamente. Cultivo em substrato por si só não define o sistema "
+                  "como semi-hidropônico. Mantenha como desconhecidas as condições que o produtor não informou.")
         if clima_solicitado:
             texto += (" Resuma apenas o período pedido. Para irrigação, relacione a chuva e a temperatura à "
                       "exposição das plantas e à checagem do substrato.")
