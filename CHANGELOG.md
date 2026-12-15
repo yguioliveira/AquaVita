@@ -2,6 +2,17 @@
 
 ## Não publicado — homologação final
 
+### Reteste após `11493de`
+
+- A previsão respeita o período solicitado. As orientações de cultivo comparam as temperaturas e as chuvas previstas e explicitam as verificações que dependem das condições da propriedade.
+- A memória distingue plantação, espécie, cultivar, sistema, irrigação e local. Perguntas sobre fatos declarados consultam a sessão. As fontes técnicas indicam quando sua aplicação depende de um sistema específico.
+- A conversa recupera observações da foto selecionada e compara fotos anteriores da mesma conversa. O resultado sinaliza a comparação entre casos distintos.
+- A CNN precede a segunda opinião de toda foto elegível. A classificação consolidada de folha não saudável aciona a recuperação especializada, inclusive quando a segunda opinião desempata. A interface e o PDF mostram ordem qualitativa, justificativa, referência e lacunas de cobertura.
+- A interface renderiza ênfase, referências e metadados de fontes, usa instruções consistentes para fotografar uma folha e compartilha as variantes de botões, com navegação por teclado.
+- Testes de regressão verificam a ordem das etapas, os caminhos do Top 3, a retenção de fatos e os fluxos da interface. O roteiro e as medições estão em [Homologação dos ajustes](docs/HOMOLOGACAO_AJUSTES.md).
+
+### Correções do reteste anterior
+
 - A lista de localidades mostra município e UF e usa as coordenadas da opção selecionada. O cliente também aceita o formato textual anterior durante a transição.
 - As consultas climáticas registram a etapa, o código HTTP e a categoria de falha com tentativas limitadas. A intenção de clima exige uma consulta meteorológica ou um pedido de irrigação ligado a um período, sem presumir que cultivo em substrato seja semi-hidropônico.
 - A inferência usa lotes menores, redimensiona antes das sobreposições e guarda só as imagens JPEG usadas pelo PDF. O modo público limita operações pesadas e pode drenar o processo quando o cgroup permanece sob pressão crítica.

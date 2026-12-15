@@ -12,10 +12,10 @@ Projeto acadêmico desenvolvido em equipe no Challenge 2 da Residência Tecnoló
 
 - Triagem de folhas saudáveis e não saudáveis com CNN treinada pela equipe (v4.1).
 - Explicabilidade visual com Grad-CAM e características extraídas com OpenCV.
-- Hipóteses de problemas a partir da base especializada, sem confirmação diagnóstica.
+- Até três hipóteses visuais fundamentadas na base especializada, com sinais em comum, referência e formas de investigar. A interface sinaliza quando a cobertura é parcial.
 - Agente de Cultivo v1.5.1 com LangChain, Gemini, ferramentas de RAG e clima.
-- Previsão e histórico modelado regional via Open-Meteo, com localização por cidade, CEP ou coordenadas.
-- Memória de conversas durante a sessão do servidor e continuidade de casos fotográficos.
+- Previsão e histórico modelado regional via Open-Meteo, com localização por cidade, CEP ou coordenadas e período ajustado ao pedido.
+- Fatos declarados pelo produtor e resumos das análises fotográficas recentes, vinculados à conversa. É possível retomar uma foto específica ou comparar observações de fotos anteriores.
 - Busca de contatos públicos de agrônomos por cidade, sem recomendação ou verificação profissional.
 - Relatórios PDF para apoiar o encaminhamento ao agrônomo.
 
@@ -30,8 +30,10 @@ flowchart TD
     AG --> CLI[Open-Meteo]
     API -->|Foto| CNN[CNN v4.1]
     CNN --> CAM[Grad-CAM e OpenCV]
-    CAM --> HIP[Hipóteses]
-    API --> VIS[Checagem visual Gemini]
+    CAM --> VIS[Segunda opinião visual Gemini]
+    VIS --> TRI[Triagem consolidada e checagem de espécie]
+    TRI -->|Alteração e espécie elegível| HIP[Hipóteses da base especializada]
+    TRI --> MEM
     AG --> MEM[Memória de conversa]
     API --> AGR[Busca de agrônomos]
     API --> PDF[Relatório PDF]
@@ -46,6 +48,7 @@ A migração local de 26/11/2026 registrou **15 testes offline aprovados, 1 igno
 - [Arquitetura e API](docs/ARQUITETURA.md)
 - [Validação e evidências](docs/VALIDACAO.md)
 - [Auditoria da revisão de dezembro e checklist de homologação](docs/VALIDACAO_FINAL.md)
+- [Ajustes após a homologação no Render e teste de carga local](docs/HOMOLOGACAO_AJUSTES.md)
 - [Limitações conhecidas](docs/LIMITACOES.md)
 - [Procedência e licenças](docs/LICENCAS_E_DADOS.md)
 

@@ -1,5 +1,7 @@
 # Auditoria e homologação final do AquaVita
 
+A rodada no Render Free com `11493de` e os 15 ajustes posteriores têm [relatório próprio, medições e checklist para o próximo deploy](HOMOLOGACAO_AJUSTES.md). As seções abaixo registram as rodadas anteriores.
+
 ## Reteste no Render gratuito após `cdb88e2`
 
 **Parecer da revisão.** A branch está pronta para um novo deploy de homologação no plano gratuito. A estabilidade, a recuperação automática do novo processo pelo Render e a causa específica do 502 upstream precisam de observação na nova instância. Esta rodada e a anterior foram funcionais, sem medir a precisão científica da CNN.
