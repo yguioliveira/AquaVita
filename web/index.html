@@ -455,7 +455,11 @@ summary.av-btn{width:fit-content;cursor:pointer;list-style:none;text-align:left}
     passo(2); msgs.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const CREDITO = '<div class="creditos">Dados do tempo: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</div>';
+  const creditoClima = (fonte, antigo = false, quando = '') => {
+    const visual = fonte === 'Visual Crossing Weather' || fonte?.nome === 'Visual Crossing Weather';
+    const credito = visual ? '<a href="https://www.visualcrossing.com/" target="_blank" rel="noopener">Visual Crossing Weather</a>' : '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)';
+    return '<div class="creditos">Dados do tempo: ' + credito + (antigo ? ' · Última previsão disponível (desatualizada): ' + esc(quando) : '') + '</div>';
+  };
   const listaAlertas = al => al.length ? `<ul class="alertas">${al.map(a => `<li class="${esc(a.tipo)}"><b>${esc(a.titulo)}</b>${esc(a.texto)}</li>`).join('')}</ul>` : '';
   function mostrarClima(c) {
     const dia = (d, i) => i === 0 ? 'hoje' : new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
@@ -465,7 +469,7 @@ summary.av-btn{width:fit-content;cursor:pointer;list-style:none;text-align:left}
         <small>${esc(c.local || 'sua região')} · ${esc(a.descricao)} · umidade ${medida(a.umidade, '%')}</small></div></div>
       <div class="dias">${c.dias.map((d, i) => `<div class="dia"><b>${dia(d.data, i)}</b><span class="ic">${esc(d.icone)}</span>${medida(d.min, '°')} / ${medida(d.max, '°')}<br>🌧️ ${medida(d.chuva_mm, ' mm')}</div>`).join('')}</div></div>
       ${c.alertas.length ? listaAlertas(c.alertas) : `<p class="what">${esc(comNome('Nenhum alerta de clima para o morango nos próximos dias. 🌿'))}</p>`}
-      ${CREDITO}</div>`);
+      ${creditoClima(c.fonte, c.desatualizado, c.consultado_em)}</div>`);
   }
 
   // ---------- foto -> rede neural ----------
@@ -544,7 +548,7 @@ summary.av-btn{width:fit-content;cursor:pointer;list-style:none;text-align:left}
       ${mapaHtml(r)}
       ${hipotesesHtml(r)}
       <div class="todo"><h5>${esc(r.dicas_titulo)}</h5><ul>${r.dicas.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>
-      ${(r.alertas_clima || []).length ? `<div class="todo"><h5>🌦️ Clima na sua região</h5></div>${listaAlertas(r.alertas_clima)}${CREDITO}` : ''}
+      ${(r.alertas_clima || []).length ? `<div class="todo"><h5>🌦️ Clima na sua região</h5></div>${listaAlertas(r.alertas_clima)}${creditoClima(r.fonte_clima)}` : ''}
       ${incerto ? '' : `<div class="warn">⚠️ ${esc(r.aviso)}</div>`}
       <div class="acoes">
         ${r.pedir_nova_foto ? '<button class="again av-btn primary" type="button">📷 Enviar outra foto</button>' : ''}
@@ -705,7 +709,7 @@ summary.av-btn{width:fit-content;cursor:pointer;list-style:none;text-align:left}
     const linhas = p.dias.map(d => `<tr><td>${esc(d.data.split('-').reverse().slice(0, 2).join('/'))}</td>
       <td>${valor(d.min, '°C')} / ${valor(d.max, '°C')}</td><td>${valor(d.chuva_mm, 'mm')}</td></tr>`).join('');
     return `<div class="txt"><h4>${titulo}</h4><p>${esc(p.local)}</p><div class="tabela"><table>
-      <thead><tr><th>Data</th><th>Mín. / máx.</th><th>Chuva</th></tr></thead><tbody>${linhas}</tbody></table></div>${CREDITO}</div>`;
+      <thead><tr><th>Data</th><th>Mín. / máx.</th><th>Chuva</th></tr></thead><tbody>${linhas}</tbody></table></div>${creditoClima(p.fonte, p.desatualizado, p.consultado_em)}</div>`;
   }
   let ANALISE_ATIVA = null;
   async function perguntar(texto, analiseId = null) {

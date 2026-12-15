@@ -268,7 +268,7 @@ def validar_clima_compartilhado(clima: dict, localizacao: str,
     if not isinstance(clima, dict) or clima.get("consultado") is not True:
         raise ErroClima("Clima compartilhado inválido: esperado objeto com consultado=true.")
     tipo = clima.get("tipo_localizacao")
-    if clima.get("fonte") != "Open-Meteo" or tipo not in {"cidade_uf", "regiao"}:
+    if clima.get("fonte") not in {"Open-Meteo", "Visual Crossing Weather"} or tipo not in {"cidade_uf", "regiao"}:
         raise ErroClima("Clima compartilhado com fonte ou tipo de localização incompatíveis.")
     if tipo == "cidade_uf":
         cidade, uf = identificar_localizacao(localizacao)
@@ -286,7 +286,7 @@ def validar_clima_compartilhado(clima: dict, localizacao: str,
         datas = [date.fromisoformat(r["data"]) for r in anteriores + futuros]
         esperadas = [hoje + timedelta(days=i) for i in range(-7, 7)]
         if datas != esperadas:
-            raise ErroClima("Clima pré-carregado desatualizado; consulte novamente a Open-Meteo.")
+            raise ErroClima("Clima pré-carregado desatualizado; consulte novamente o serviço meteorológico.")
         for reg in anteriores + futuros:
             if reg.get("dia_semana") != dia_semana_pt(reg["data"]):
                 raise ErroClima("Dia da semana incompatível no clima compartilhado.")

@@ -707,6 +707,7 @@ def _analisar_foto():
     dados_clima, nome_local = clima_seguro(local)
     if dados_clima:
         resultado["alertas_clima"] = dados_clima["alertas"]
+        resultado["fonte_clima"] = dados_clima.get("fonte", clima.FONTE)
     dono = _sessao()
     conversa = _conversa(request.form.get("conversa"))
     with TRAVA_VISUAIS:
@@ -742,6 +743,7 @@ def _analisar_foto():
                             "imagens_bytes": imagens_bytes,
                             "nome": limpar_nome(request.form.get("nome")), "local": nome_local or "",
                             "clima_passado": (dados_clima or {}).get("historico"),
+                             "fonte_clima": (dados_clima or {}).get("fonte"),
                             "foto": foto.filename.replace("\\", "/").rsplit("/", 1)[-1][:80],
                             "resultado": {**resultado, "imagens": imagens_pdf}, "hipoteses": resultado.get("hipoteses")}
             while len(CASOS) > MAX_CASOS or sum(v.get("imagens_bytes", 0) for v in CASOS.values()) > MAX_BYTES_CASOS:
@@ -833,14 +835,14 @@ def rota_clima():
         app.logger.warning("clima etapa=%s categoria=%s http=%s", erro.etapa, erro.categoria, erro.http_status or "-")
         mensagens = {"cep": "A consulta ao ViaCEP está indisponível. Tente informar cidade e UF.",
                      "geocodificacao": "A busca de cidades está indisponível. Tente usar coordenadas ou volte mais tarde.",
-                     "previsao": "A previsão da Open-Meteo está indisponível. Tente novamente mais tarde."}
+                     "previsao": "Os serviços de previsão estão indisponíveis. Tente novamente mais tarde."}
         return jsonify(ok=False, codigo=erro.etapa, erro=mensagens[erro.etapa]), 502
     except (TimeoutError, OSError):
         app.logger.warning("clima etapa=consulta erro=rede")
         return jsonify(ok=False, erro="O serviço de clima está indisponível. Tente novamente."), 502
     if not info:
         return jsonify(ok=False, erro="Não achei esse lugar. Confira o CEP ou o nome da cidade."), 404
-    return jsonify(ok=True, local=nome, fonte=clima.FONTE, **info)
+    return jsonify(ok=True, local=nome, **dict(info, fonte=info.get("fonte", clima.FONTE)))
 
 
 @app.errorhandler(413)

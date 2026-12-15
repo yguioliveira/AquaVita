@@ -41,7 +41,7 @@ TABELA = TableStyle([("FONT", (0, 0), (-1, -1), "AVTexto", 8.5), ("FONT", (0, 0)
                      ("LEFTPADDING", (0, 0), (-1, -1), 4)])
 AVISO_FINAL = "Triagem automática por imagem; não substitui a avaliação de um agrônomo."
 LICENCAS = ("Licenças: rede v4.1 e base de doenças só para uso acadêmico/não comercial. "
-            "Dados do tempo: Open-Meteo.com (CC BY 4.0).")
+            "Dados meteorológicos: conforme fonte indicada na seção de clima.")
 
 
 def _p(texto, estilo="p"):
@@ -142,7 +142,10 @@ def gerar_pdf(caso):
         E.extend(_p(f"• {_e(dica)}") for dica in r["dicas"])
 
     # 4. clima
-    E.append(_p("4. Clima dos últimos 7 dias (Open-Meteo, regional)", "h"))
+    fonte = (caso.get("fonte_clima") or {}).get("nome", "Open-Meteo.com")
+    E.append(_p("4. Clima dos últimos 7 dias (regional)", "h"))
+    if caso.get("clima_passado"):
+        E.append(_p("Dados do tempo: " + _e(fonte) + (" — https://www.visualcrossing.com/" if fonte == "Visual Crossing Weather" else " — https://open-meteo.com/ (CC BY 4.0)"), "m"))
     dias = caso.get("clima_passado") or []
     if dias:
         linhas = [[""] + [datetime.fromisoformat(d["data"]).strftime("%d/%m") for d in dias],

@@ -16,6 +16,8 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
+      - key: VISUAL_CROSSING_API_KEY
+        sync: false
       - key: AQUAVITA_MEMORIA
         value: "1"
       - key: AQUAVITA_MEM_ALERTA_MB

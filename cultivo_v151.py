@@ -26,6 +26,8 @@ from threading import Lock
 MODELO = os.environ.get("AQUAVITA_GEMINI_MODEL", "gemini-3.5-flash-lite")
 llm = None
 embeddings_langchain = None
+_chave_llm = None
+MODELOS_FALLBACK = tuple(m.strip() for m in os.getenv("AQUAVITA_GEMINI_MODELOS_FALLBACK", "gemini-3.5-flash,gemini-3.1-flash-lite").split(",") if m.strip() and m.strip() != MODELO)
 
 
 def _assinatura_rag(registros):
@@ -76,10 +78,11 @@ config = INDICES_RAG['geral']['config']
 
 def configurar(chave):
     """Liga o Gemini (célula 2 do caderno). Sem chave: ValueError."""
-    global llm, embeddings_langchain
+    global llm, embeddings_langchain, _chave_llm
     chave = (chave or '').strip()
     if not chave:
         raise ValueError('Configure GEMINI_API_KEY antes de continuar.')
+    _chave_llm = chave
     llm = ChatGoogleGenerativeAI(model=MODELO, api_key=chave, max_retries=0, timeout=10)
     embeddings_langchain = GoogleGenerativeAIEmbeddings(model=config['modelo_embedding'], api_key=chave,
                                                         client_args={"timeout": 8.0},
@@ -755,8 +758,18 @@ class AgenteCultivoTools:
                         nonlocal consultas_http_clima
                         consultas_http_clima += 1
                         registrar("tentativa_http_clima", **evento_http)
-                    climate_data = consultar_open_meteo(
-                        e.localizacao, on_http_attempt=ao_tentar_http)
+                    if os.getenv("VISUAL_CROSSING_API_KEY"):
+                        import clima as clima_app
+                        try:
+                            dados, nome = clima_app.clima_do_pedido({"cidade": e.localizacao})
+                            climate_data = clima_app.para_cultivo(dados, nome)
+                            if not climate_data:
+                                raise ErroClima("Localização não confirmada.")
+                        except (clima_app.FalhaClima, clima_app.LocalAmbiguo, ValueError):
+                            raise ErroClima("Serviço climático indisponível.") from None
+                    else:
+                        climate_data = consultar_open_meteo(
+                            e.localizacao, on_http_attempt=ao_tentar_http)
                     registrar("clima_recebido", municipio=climate_data["localizacao"],
                              dias_anteriores=len(climate_data["ultimos_7_dias"]),
                              dias_previsao=len(climate_data["previsao_7_dias"]))
@@ -813,9 +826,17 @@ class AgenteCultivoTools:
         texto += " Consulte as tools pertinentes e responda com fontes, quando necessárias."
         registrar("iniciar_langchain", modelo=MODELO)
         saida = None
-        for tentativa in range(1, 3):
+        alternativas = MODELOS_FALLBACK[:2] if _chave_llm else ()
+        max_tentativas = 1 + len(alternativas) if alternativas else 2
+        for tentativa in range(1, max_tentativas + 1):
             tentativas_ia = tentativa
             try:
+                if tentativa > 1 and alternativas:
+                    modelo_alternativo = alternativas[tentativa - 2]
+                    registrar("fallback_gemini", modelo=modelo_alternativo)
+                    agente_langchain = create_agent(
+                        model=ChatGoogleGenerativeAI(model=modelo_alternativo, api_key=_chave_llm, max_retries=0, timeout=10),
+                        tools=[consultar_rag, consultar_clima], system_prompt=DIRETRIZES)
                 saida = agente_langchain.invoke(
                     {"messages": [HumanMessage(content=texto)]},
                     config={"recursion_limit": 8},
@@ -824,14 +845,14 @@ class AgenteCultivoTools:
             except Exception as exc:
                 descricao = str(exc).lower()
                 temporario = any(s in descricao for s in (
-                    "503", "unavailable", "high demand", "429", "resource_exhausted", "rate limit"))
+                    "503", "unavailable", "high demand", "429", "resource_exhausted", "rate limit", "timeout", "deadline exceeded", "504", "502"))
                 quota_diaria = "per day" in descricao or "per_day" in descricao or "requests_per_day" in descricao
                 if not temporario:
                     raise  # Erros de código/autenticação não devem ser mascarados.
                 registrar("falha_temporaria_gemini", tentativa=tentativa,
                          tipo=type(exc).__name__,
                          codigo="429" if "429" in descricao else "503" if "503" in descricao else "indefinido")
-                if quota_diaria or tentativa == 2:
+                if quota_diaria or tentativa == max_tentativas:
                     status = "limite_ia" if "429" in descricao else "ia_indisponivel"
                     mensagem = ("O limite de uso do Gemini foi atingido; tente novamente após a renovação da cota."
                                 if status == "limite_ia"

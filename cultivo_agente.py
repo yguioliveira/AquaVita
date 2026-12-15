@@ -932,9 +932,11 @@ def _resposta_com_clima(resposta, clima, aviso, pergunta=""):
     previsao = {"local": str(clima.get("localizacao") or "").replace(", Brasil", ""), "dias": dias,
                 "periodo": janela["periodo"], "dias_solicitados": janela["solicitados"],
                 "cobertura_incompleta": janela["incompleta"],
-                "total_mm": calcular_acumulado_previsao(janela["dias"]) if janela["periodo"] == "previsao" else None}
+                "total_mm": calcular_acumulado_previsao(janela["dias"]) if janela["periodo"] == "previsao" else None,
+                "fonte": clima.get("fonte"), "desatualizado": clima.get("desatualizado", False),
+                "consultado_em": clima.get("consultado_em")}
     if janela["incompleta"]:
-        texto += f"\n\nA Open-Meteo forneceu {len(dias)} dias dos {janela['solicitados']} solicitados."
+        texto += f"\n\nO serviço climático forneceu {len(dias)} dias dos {janela['solicitados']} solicitados."
     return texto, previsao
 
 

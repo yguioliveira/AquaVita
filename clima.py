@@ -11,7 +11,7 @@ Privacidade: a posição é arredondada para 0,1 grau (uns 10 km, nível de cida
 servidor e não é salva em lugar nenhum. O cache guarda só o clima por posição arredondada, na memória.
 As regras de risco são orientações gerais, não diagnóstico.
 """
-import math, re, time, threading
+import math, re, time, threading, os
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import logging
@@ -24,11 +24,15 @@ URL_PREVISAO = "https://api.open-meteo.com/v1/forecast"
 URL_CIDADE = "https://geocoding-api.open-meteo.com/v1/search"
 FONTE = {"nome": "Open-Meteo.com", "link": "https://open-meteo.com/", "licenca": "CC BY 4.0"}
 CACHE_MIN = 30
+CACHE_CONTINGENCIA_MIN = 120
+FONTE_VISUAL = {"nome": "Visual Crossing Weather", "link": "https://www.visualcrossing.com/", "licenca": ""}
 _cache, _trava = {}, threading.Lock()
+_bloqueados = {}
+_trava_consulta = threading.Lock()
 
 
 def limpar_expirados():
-    limite = time.monotonic() - CACHE_MIN * 60
+    limite = time.monotonic() - CACHE_CONTINGENCIA_MIN * 60
     with _trava:
         for chave in [k for k, (instante, _) in _cache.items() if instante <= limite]:
             del _cache[chave]
@@ -163,13 +167,53 @@ def buscar_cep(cep):
     return buscar_cidade(d["localidade"], d.get("uf"))
 
 
-def buscar_clima(lat, lon):
-    """Clima de agora + 3 dias para a posição (já arredondada). Usa cache de 30 min."""
-    chave = arredondar(lat, lon)
-    with _trava:
-        item = _cache.get(chave)
-        if item and time.monotonic() - item[0] < CACHE_MIN * 60:
-            return item[1]
+def _visual_crossing(chave):
+    """Timeline em unidades métricas; não inclui a chave em logs ou respostas."""
+    api_key = os.getenv("VISUAL_CROSSING_API_KEY", "").strip()
+    if not api_key:
+        raise FalhaClima("previsao", "sem_chave")
+    hoje = datetime.now(ZoneInfo("UTC")).date()
+    url = ("https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/"
+           f"{chave[0]},{chave[1]}/{hoje-timedelta(days=8)}/{hoje+timedelta(days=7)}")
+    try:
+        r = requests.get(url, params={"key": api_key, "unitGroup": "metric", "include": "days,current",
+                                     "contentType": "json",
+                                     "elements": "datetime,temp,tempmin,tempmax,humidity,precip,precipprob,icon"},
+                         timeout=(3, 8))
+        _LOG.info("clima provedor=visual_crossing http=%s", r.status_code)
+        if r.status_code != 200:
+            raise FalhaClima("previsao", "http", r.status_code)
+        payload = r.json()
+        fuso = payload["timezone"]
+        atual = datetime.now(ZoneInfo(fuso)).date()
+        datas = [(atual + timedelta(days=i)).isoformat() for i in range(-7, 7)]
+        linhas = {d["datetime"]: d for d in payload["days"]}
+        if any(d not in linhas for d in datas):
+            raise FalhaClima("previsao", "janela_incompleta", 200)
+        codigos = {"clear-day": 0, "clear-night": 0, "partly-cloudy-day": 2,
+                   "partly-cloudy-night": 2, "cloudy": 3, "fog": 45, "rain": 61,
+                   "showers-day": 80, "showers-night": 80, "snow": 71,
+                   "thunder-rain": 95, "thunder-showers-day": 95, "thunder-showers-night": 95}
+        mapa = {"temperature_2m_max": "tempmax", "temperature_2m_min": "tempmin",
+                "precipitation_sum": "precip", "precipitation_probability_max": "precipprob",
+                "relative_humidity_2m_mean": "humidity"}
+        dia = {k: [linhas[d].get(v) for d in datas] for k,v in mapa.items()}
+        dia["time"] = datas
+        dia["weather_code"] = [codigos.get(linhas[d].get("icon")) for d in datas]
+        cc = payload["currentConditions"]
+        atual_cond = {"time": atual.isoformat(), "temperature_2m": cc.get("temp"),
+             "relative_humidity_2m": cc.get("humidity"), "precipitation": cc.get("precip"),
+             "weather_code": codigos.get(cc.get("icon"))}
+        resultado = _formatar({"current": atual_cond, "daily": dia, "timezone": fuso})
+        resultado["fonte"] = FONTE_VISUAL
+        return resultado
+    except FalhaClima:
+        raise
+    except (requests.RequestException, ValueError, KeyError, TypeError, ZoneInfoNotFoundError):
+        raise FalhaClima("previsao", "visual_crossing_indisponivel") from None
+
+
+def _open_meteo(chave):
     d = _get(URL_PREVISAO, {
         "latitude": chave[0], "longitude": chave[1], "timezone": "auto", "forecast_days": 7, "past_days": 7,
         "current": "temperature_2m,relative_humidity_2m,precipitation,weather_code",
@@ -182,12 +226,49 @@ def buscar_clima(lat, lon):
         raise
     except (KeyError, IndexError, TypeError, ValueError, ZoneInfoNotFoundError) as erro:
         raise FalhaClima("previsao", "estrutura_previsao", 200) from erro
-    clima["alertas"] = avaliar_riscos(clima)
-    with _trava:
-        if len(_cache) >= 128:
-            _cache.pop(next(iter(_cache)))
-        _cache[chave] = (time.monotonic(), clima)
+    clima["fonte"] = FONTE
     return clima
+
+
+def buscar_clima(lat, lon):
+    """Cache compartilhado, fallback e pausa temporária dos provedores."""
+    chave = arredondar(lat, lon)
+    with _trava_consulta:
+        with _trava:
+            item = _cache.get(chave)
+        agora = time.monotonic()
+        if item and agora - item[0] < CACHE_MIN * 60:
+            return item[1]
+        provedores = [("open_meteo", _open_meteo)]
+        if os.getenv("VISUAL_CROSSING_API_KEY", "").strip():
+            provedores.append(("visual_crossing", _visual_crossing))
+        if os.getenv("AQUAVITA_CLIMA_PRIMARIO") == "visual_crossing":
+            provedores.reverse()
+        ultima = FalhaClima("previsao", "provedores_indisponiveis")
+        for nome, consultar in provedores:
+            if _bloqueados.get(nome, 0) > time.monotonic():
+                continue
+            try:
+                clima = consultar(chave)
+                clima["alertas"] = avaliar_riscos(clima)
+                clima["consultado_em"] = datetime.now(ZoneInfo(clima["fuso_horario"])).isoformat(timespec="seconds")
+                clima["desatualizado"] = False
+                with _trava:
+                    if len(_cache) >= 128:
+                        _cache.pop(next(iter(_cache)))
+                    _cache[chave] = (time.monotonic(), clima)
+                _LOG.info("clima provedor=%s resultado=ok", nome)
+                return clima
+            except FalhaClima as erro:
+                ultima = erro
+                _bloqueados[nome] = time.monotonic() + (900 if erro.http_status == 429 else 60)
+                _LOG.warning("clima provedor=%s resultado=fallback categoria=%s http=%s", nome, erro.categoria, erro.http_status)
+        if item and agora - item[0] <= CACHE_CONTINGENCIA_MIN * 60:
+            anterior = item[1]
+            hoje = datetime.now(ZoneInfo(anterior["fuso_horario"])).date().isoformat()
+            if anterior["previsao_7_dias"][0]["data"] == hoje:
+                return dict(anterior, desatualizado=True, alertas=[])
+        raise ultima
 
 
 def _formatar(d):
@@ -239,10 +320,13 @@ def para_cultivo(dados, nome):
         "consultado": True, "localizacao": nome or "Sua região",
         "tipo_localizacao": "regiao", "precisao_localizacao": "coordenadas_arredondadas",
         "aviso_localizacao": "Dados regionais com posição aproximada.",
-        "aviso": "Estimativas regionais, sujeitas a mudanças.",
-        "natureza_dados_passados": "Histórico modelado, sem medição na propriedade.",
-        "fonte": "Open-Meteo", "fuso_horario": fuso,
-        "consultado_em": datetime.now(ZoneInfo(fuso)).isoformat(timespec="seconds"),
+        "aviso": ("Última previsão disponível; dados desatualizados, não usar como observação atual."
+                  if dados.get("desatualizado") else "Estimativas regionais, sujeitas a mudanças."),
+        "natureza_dados_passados": "Histórico regional, sem medição na propriedade.",
+        "fonte": "Visual Crossing Weather" if dados.get("fonte") == FONTE_VISUAL else "Open-Meteo",
+        "url_fonte": dados.get("fonte", FONTE)["link"], "fuso_horario": fuso,
+        "consultado_em": dados.get("consultado_em") or datetime.now(ZoneInfo(fuso)).isoformat(timespec="seconds"),
+        "desatualizado": bool(dados.get("desatualizado")),
         "ultimos_7_dias": dados["historico"], "previsao_7_dias": dados["previsao_7_dias"],
         "precipitacao_prevista_7_dias_mm": calcular_acumulado_previsao(dados["previsao_7_dias"]),
     }
