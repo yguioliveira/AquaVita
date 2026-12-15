@@ -16,3 +16,17 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
+      - key: AQUAVITA_MEMORIA
+        value: "1"
+      - key: AQUAVITA_MEM_ALERTA_MB
+        value: "400"
+      - key: AQUAVITA_MEM_PRESSAO_MB
+        value: "450"
+      - key: AQUAVITA_MEM_CRITICA_MB
+        value: "480"
+      - key: AQUAVITA_MEM_REINICIAR
+        value: "1"
+      - key: AQUAVITA_EXIGIR_ESPECIE
+        value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
