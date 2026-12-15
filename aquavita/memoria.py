@@ -41,15 +41,34 @@ def leitor_linux(proc=Path("/proc"), cgroup=Path("/sys/fs/cgroup")):
             limite = _numero(cgroup / maximo)
             if limite and limite < 1 << 60 and (cgroup / atual).is_file():
                 candidatos.append((limite, cgroup / atual))
-    if candidatos:
-        limite, arquivo = min(candidatos, key=lambda item: item[0])
-        return lambda: (_numero(arquivo), limite, "cgroup")
-
     def rss():
         for linha in _ler(proc / "self/status").splitlines():
             if linha.startswith("VmRSS:"):
                 return int(linha.split()[1]) * 1024, None, "rss"
         return None, None, "indisponivel"
+
+    if candidatos:
+        limite, arquivo = min(candidatos, key=lambda item: item[0])
+
+        def ler():
+            return _numero(arquivo), limite, "cgroup"
+
+        def detalhes():
+            total = _numero(arquivo)
+            estat = {}
+            for linha in _ler(arquivo.parent / "memory.stat").splitlines():
+                campos = linha.split()
+                if len(campos) == 2 and campos[1].isdecimal():
+                    estat[campos[0]] = int(campos[1])
+            chave = "inactive_file" if arquivo.name == "memory.current" else "total_inactive_file"
+            # Somente cache de arquivo inativo: não descontar anon, slab ou cache ativo.
+            cache = min(total, estat.get(chave, 0)) if total is not None else 0
+            return {"total": total, "cache_inativo": cache,
+                    "trabalho": total - cache if total is not None else None,
+                    "rss": rss()[0], "limite": limite}
+
+        ler.detalhes = detalhes
+        return ler
     return rss
 
 
@@ -81,11 +100,22 @@ class ControleMemoria:
         self.ultima_limpeza = float("-inf")
         self.inicio = relogio()
 
-    def _amostra(self):
+    def _medicao(self):
         usados, limite, fonte = self.leitor()
+        detalhes = self.leitor.detalhes() if hasattr(self.leitor, "detalhes") else {}
+        if detalhes:
+            usados = detalhes["trabalho"]
         limites = self.limites if not limite else tuple(
             min(config, int(limite * fracao)) for config, fracao in zip(self.limites, (.78, .88, .94)))
+        return usados, limites, fonte, detalhes
+
+    def _amostra(self):
+        usados, limites, fonte, _ = self._medicao()
         return usados, limites, fonte
+
+    def pronto(self, reserva=14 * MB):
+        # Uma operação em curso não torna o serviço indisponível para o health check.
+        return not self.drenando and self.cabe(reserva, admissao=True)
 
     def cabe(self, reserva=0, *, admissao=False):
         if not self.ativo:
@@ -96,8 +126,17 @@ class ControleMemoria:
     def medida(self):
         if not self.ativo:
             return {}
-        usados, _, fonte = self._amostra()
-        return {f"memoria_{fonte}_mb": round(usados / MB, 1)} if usados is not None else {}
+        usados, _, fonte, detalhes = self._medicao()
+        if usados is None:
+            return {}
+        if detalhes:
+            return {f"memoria_{nome}_mb": round(valor / MB, 1)
+                    for nome, valor in (("cgroup", detalhes["total"]),
+                                        ("trabalho", usados),
+                                        ("cache_inativo", detalhes["cache_inativo"]),
+                                        ("rss", detalhes["rss"]))
+                    if valor is not None}
+        return {f"memoria_{fonte}_mb": round(usados / MB, 1)}
 
     def entrar(self, reserva):
         if not self.ativo:
@@ -115,7 +154,7 @@ class ControleMemoria:
         with self.trava:
             self.ocupado = False
             self.livre_desde = self.relogio()
-            # Um processo novo precisa terminar uma operação sem pressão crítica antes de poder reiniciar.
+            # Uma operação bem-sucedida também pode armar a recuperação.
             self.armado |= sucesso and self.cabe(0, admissao=True)
         self.verificar()
 
@@ -123,8 +162,12 @@ class ControleMemoria:
         if not self.ativo:
             return
         agora = self.relogio()
-        usados, limites, fonte = self._amostra()
+        usados, limites, fonte, detalhes = self._medicao()
         with self.trava:
+            # Uma amostra saudável após a inicialização basta para armar a recuperação.
+            # Não depender de o primeiro pedido ser concluído.
+            if usados is not None and usados < limites[1]:
+                self.armado = True
             limpar = agora - self.ultima_limpeza >= (4 if usados is not None and usados >= limites[1] else 20)
             if limpar:
                 self.ultima_limpeza = agora
@@ -132,9 +175,13 @@ class ControleMemoria:
             self.limpar()
             if usados is not None and usados >= limites[0]:
                 antes = usados
+                total_antes = detalhes.get("total", usados)
                 liberar_heap()
-                usados, limites, fonte = self._amostra()
-                LOG.info("memoria evento=limpeza fonte=%s antes_bytes=%s depois_bytes=%s", fonte, antes, usados)
+                usados, limites, fonte, detalhes = self._medicao()
+                LOG.info("memoria evento=limpeza fonte=%s antes_bytes=%s depois_bytes=%s "
+                         "trabalho_antes_bytes=%s trabalho_depois_bytes=%s cache_inativo_bytes=%s rss_bytes=%s",
+                         fonte, total_antes, detalhes.get("total", usados), antes, usados,
+                         detalhes.get("cache_inativo"), detalhes.get("rss"))
         if usados is None:
             return
         alerta, elevada, critica = limites
@@ -165,9 +212,13 @@ class ControleMemoria:
 
     def iniciar(self):
         if self.ativo:
-            usados, limites, fonte = self._amostra()
-            LOG.info("memoria evento=inicio fonte=%s uso_bytes=%s limites_bytes=%s reinicio=%s",
-                     fonte, usados, limites, self.reiniciar)
+            usados, limites, fonte, detalhes = self._medicao()
+            LOG.info("memoria evento=inicio fonte=%s uso_bytes=%s trabalho_bytes=%s cache_inativo_bytes=%s "
+                     "rss_bytes=%s limite_cgroup_bytes=%s limites_bytes=%s reinicio=%s",
+                     fonte, detalhes.get("total", usados), usados, detalhes.get("cache_inativo"),
+                     detalhes.get("rss"), detalhes.get("limite"), limites, self.reiniciar)
+            with self.trava:
+                self.armado |= usados is not None and usados < limites[1]
             Thread(target=self._monitorar, name="aquavita-memoria", daemon=True).start()
 
     def _monitorar(self):

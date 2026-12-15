@@ -92,3 +92,54 @@ def test_remocao_de_estado_expirado_e_protecao_de_operacao(servidor, monkeypatch
     controle.sair(True)
     r = cliente.post("/analisar", data={"foto": (arquivo_foto(), "foto.jpg")})
     assert r.status_code == 200 and not controle.ocupado
+
+
+def test_cache_inativo_cgroup_nao_confundido_com_memoria_de_trabalho(tmp_path):
+    proc, cg = tmp_path / "proc", tmp_path / "cgroup"
+    (proc / "self").mkdir(parents=True)
+    (proc / "self/cgroup").write_text("0::/\n", encoding="ascii")
+    (proc / "self/status").write_text("VmRSS:\t300000 kB\n", encoding="ascii")
+    cg.mkdir()
+    (cg / "memory.max").write_text("536870912", encoding="ascii")
+    (cg / "memory.current").write_text("534421504", encoding="ascii")
+    stat = cg / "memory.stat"
+    stat.write_text("inactive_file 150000000\nactive_file 30000000\nanon 310000000\n", encoding="ascii")
+    leitor = memoria.leitor_linux(proc, cg)
+    assert leitor() == (534421504, 536870912, "cgroup")
+    controle = memoria.ControleMemoria(leitor)
+    assert controle.pronto()
+    assert controle.cabe(22 * memoria.MB, admissao=True)
+    assert controle.medida() == {"memoria_cgroup_mb": 534.4, "memoria_trabalho_mb": 384.4,
+                                 "memoria_cache_inativo_mb": 150.0, "memoria_rss_mb": 307.2}
+    # Não descontar cache ativo, nem presumir cache quando a estatística não existe.
+    stat.write_text("active_file 150000000\n", encoding="ascii")
+    assert not controle.pronto()
+    assert not controle.cabe(14 * memoria.MB, admissao=True)
+
+
+def test_recuperacao_armada_antes_da_primeira_operacao(monkeypatch):
+    tempo, uso, eventos = [0], [350 * memoria.MB], []
+    monkeypatch.setattr(memoria, "liberar_heap", lambda: None)
+    controle = memoria.ControleMemoria(lambda: (uso[0], None, "simulado"), reiniciar=True,
+        recuperar=lambda: eventos.append("reinicio"), relogio=lambda: tempo[0])
+    controle.verificar()
+    assert controle.armado and controle.pronto()
+    uso[0], tempo[0] = 490 * memoria.MB, 61
+    controle.verificar()
+    assert not controle.pronto()
+    tempo[0] = 70
+    controle.verificar()
+    controle.verificar()
+    assert eventos == ["reinicio"]
+
+
+def test_prontidao_reflete_bloqueio_de_memoria(servidor, monkeypatch):
+    cliente, app = servidor
+    uso = [490 * memoria.MB]
+    controle = memoria.ControleMemoria(lambda: (uso[0], None, "simulado"))
+    monkeypatch.setattr(app, "MEMORIA", controle)
+    r = cliente.get("/prontidao")
+    assert r.status_code == 503 and r.json == {"ok": False}
+    uso[0] = 350 * memoria.MB
+    r = cliente.get("/prontidao")
+    assert r.status_code == 200 and r.json == {"ok": True}

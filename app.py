@@ -157,7 +157,8 @@ def admitir_operacao():
     if MEMORIA is None or not MEMORIA.ativo or reserva is None:
         return None
     if not MEMORIA.entrar(reserva):
-        app.logger.info("memoria evento=operacao_adiada etapa=%s", request.endpoint)
+        app.logger.info("memoria evento=operacao_adiada etapa=%s reserva_bytes=%s medidas=%s",
+                        request.endpoint, reserva, MEMORIA.medida())
         return resposta_ocupada()
     g.operacao_ativa = True
 
@@ -532,7 +533,7 @@ def saude():
 
 @app.get("/prontidao")
 def prontidao():
-    pronto = MODELO is not None and not (MEMORIA and MEMORIA.drenando)
+    pronto = MODELO is not None and (MEMORIA is None or MEMORIA.pronto())
     return jsonify(ok=pronto), 200 if pronto else 503
 
 
