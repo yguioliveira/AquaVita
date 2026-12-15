@@ -36,6 +36,12 @@ async function main() {
         return rota.fulfill({status: 409, json: {ok: false, codigo: 'local_ambiguo',
           opcoes: ['Campinas, SC', 'Campinas, SP', 'm']}});
       }
+      if (pedido.cidade === 'Contingência') return rota.fulfill({json: {
+        ok: true, local: 'Campinas, SP', lat: -22.9, lon: -47.1, agora: {},
+        data_grade: '2026-12-15', alertas: [], desatualizado: true,
+        consultado_em: '2026-12-15T09:00:00-03:00', fonte: {nome: 'Visual Crossing Weather'},
+        dias: [{data: '2026-12-15', min: 19, max: 26, chuva_mm: null, icone: '🌧️'}],
+      }});
       if (pedido.cidade === 'Indisponível') return rota.fulfill({status: 504, body: ''});
       return rota.fulfill({json: {ok: true, local: pedido.nome || pedido.cidade,
         lat: pedido.lat ?? -22.9, lon: pedido.lon ?? -47.0,
@@ -91,6 +97,13 @@ async function main() {
     await page.getByText(/Campinas, SC · céu limpo/).waitFor();
     assert.deepEqual(consultas.at(-1), {cidade: 'Campinas, SC'});
     await page.click('#tabclima');
+    await pesquisar('Contingência');
+    const cache = page.locator('.bubble').filter({hasText: 'condições atuais indisponíveis'});
+    await cache.getByText(/Última previsão disponível/).waitFor();
+    assert.match(await cache.textContent(), /2026-12-15T09:00:00-03:00/);
+    assert.equal(await cache.getByRole('link', {name: 'Weather Data Provided by Visual Crossing'}).count(), 1);
+    assert.equal(await cache.locator('.t').count(), 0);
+    await page.click('#tabclima');
     await pesquisar('Indisponível');
     await page.locator('#localmsg').getByText(/servidor pode estar reiniciando/).waitFor();
     await page.click('#localpula');
@@ -137,6 +150,10 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('.txt em').length === 2);
     assert.equal(payloads.at(-1).analise_id, 'aaaaaaaaaaaaaaaaaaaaaaaa');
     assert.equal(await page.getByText(/Unexpected token|Unexpected end of JSON|Failed to execute/).count(), 0);
+    await page.setViewportSize({width: 1366, height: 900});
+    await page.locator('.cite').first().click();
+    assert.match(await page.locator('.sheet').textContent(), /Instituição · Sintomas/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.deepEqual(erros, []);
     console.log('Navegador: localidades, recuperação HTTP, um POST por clique, PDF e navegação até a fonte passaram.');
   } finally {

@@ -5,19 +5,19 @@ services:
     plan: free
     autoDeployTrigger: "off"
     buildCommand: python -m pip install -r requirements-linux-py312.lock.txt
-    startCommand: python servidor.py
+    startCommand: python -u servidor.py
     healthCheckPath: /prontidao
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.14
-      - key: AQUAVITA_HOST
-        value: 0.0.0.0
       - key: AQUAVITA_SECRET_KEY
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
       - key: VISUAL_CROSSING_API_KEY
         sync: false
+      - key: AQUAVITA_CLIMA_PRIMARIO
+        value: open_meteo
       - key: AQUAVITA_MEMORIA
         value: "1"
       - key: AQUAVITA_MEM_ALERTA_MB

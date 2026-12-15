@@ -24,7 +24,10 @@ os.environ.setdefault("TF_NUM_INTEROP_THREADS", "1")
 import numpy as np
 from time import perf_counter
 from PIL import Image, ImageOps, ImageDraw
-import tensorflow as tf
+from aquavita.inicializacao import etapa
+
+with etapa("importar_tensorflow"):
+    import tensorflow as tf
 
 try:                                    # fotos .heic de iPhone, se a biblioteca opcional estiver instalada
     import pillow_heif

@@ -19,18 +19,20 @@ def trabalhador(pressao):
     from aquavita.memoria import ControleMemoria
     from cultivo_v151 import AgenteCultivoTools
 
-    preparar = servidor.backend.preparar_app
+    backend = servidor.carregar_backend()
+    preparar = backend.preparar_app
 
     def preparar_offline():
         preparar()
-        servidor.backend.AGENTE = AgenteCultivoTools()
+        backend.AGENTE = AgenteCultivoTools()
 
     def configurar(limpar, recuperar):
         return ControleMemoria(lambda: (int(pressao.read_text()), 512_000_000, "simulado"),
                                reiniciar=True, limpar=limpar, recuperar=recuperar,
                                relogio=lambda: time.monotonic() * 15)
 
-    servidor.backend.preparar_app = preparar_offline
+    backend.preparar_app = preparar_offline
+    servidor.carregar_backend = lambda: backend
     servidor.configurar = configurar
     servidor.main()
 

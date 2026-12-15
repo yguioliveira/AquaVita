@@ -31,30 +31,35 @@ Regra das fotos: a v4.3 roda primeiro. O Gemini, quando configurado, confere a e
 uma segunda opinião. Para desligar: python app.py --sem-segunda-opiniao
 """
 import io, os, re, json, secrets, argparse, threading, webbrowser, base64
-import numpy as np
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from collections import OrderedDict
 from importlib.util import find_spec
 import time
 
+from aquavita.inicializacao import etapa
 from configuracao_local import carregar_ambiente
 carregar_ambiente()
 
 from flask import Flask, g, jsonify, request, send_file, send_from_directory, session
 from aquavita.metricas import configurar_metricas, registrar_metricas
 
-import analise_folha
-import cultivo_agente
-import clima
-import segunda_opiniao
+with etapa("importar_analise_folha"):
+    import analise_folha
+    import numpy as np
+
+with etapa("importar_cultivo_clima_visao"):
+    import cultivo_agente
+    import clima
+    import segunda_opiniao
 PDF_DISPONIVEL = find_spec("reportlab") is not None
 try:
     import agronomos                         # 09/12: agrônomos da região para o PDF (só precisa do requests)
 except Exception:
     agronomos = None
 try:
-    import rag_heatmap                       # 26/11: hipóteses pelo mapa de calor (precisa do opencv)
+    with etapa("importar_rag_visual_opencv"):
+        import rag_heatmap
 except Exception as _erro:                   # sem opencv: o app segue sem as hipóteses
     rag_heatmap, _ERRO_RAG = None, f"{type(_erro).__name__}: {_erro}"
 
@@ -439,8 +444,43 @@ def _contexto_visual(texto, conversa, analise_id):
             "Sinais registrados nas duas — " + ", ".join(comuns) + "." if comuns else "Os registros não mostram sinais descritivos em comum.",
         ))
         return None, {"pronto": True, "status": "comparacao_visual", "resposta": texto}
-    contexto = {k: analise[k] for k in ("observacoes", "hipoteses", "diagnostico_confirmado")}
-    return contexto, None
+    return analise, None
+
+
+def explicar_hipoteses(analise, observacoes):
+    """Reúne evidências da triagem selecionada sem nova inferência ou novas citações."""
+    fontes, blocos = [], []
+    registros = analise.get("ids_hipoteses", ())
+    documentos = BASE_DOENCAS.por_id if BASE_DOENCAS is not None else {}
+    for ident in registros:
+        doc = documentos.get(ident)
+        if not doc or not str(doc.get("pagina_oficial", "")).startswith("https://"):
+            continue
+        comuns = rag_heatmap.sinais_em_comum(doc.get("sinais", []), " ".join(analise["observacoes"]))
+        if not comuns:
+            continue
+        numero = len(fontes) + 1
+        fontes.append(cultivo_agente.formatar_fonte(
+            numero, {**doc, "url": doc["pagina_oficial"], "pagina_pdf": doc.get("pagina")}, doc))
+        detalhes = [f"- **{doc['titulo']}** [[{numero}]]. A publicação descreve sinais compatíveis com o registro: "
+                    + ", ".join(comuns) + "."]
+        outros = [s for s in doc.get("sinais", []) if s not in comuns]
+        if outros:
+            detalhes.append("Para diferenciar, confira se aparecem outros sinais descritos nessa publicação: "
+                            + ", ".join(outros) + ".")
+        if doc.get("verificacoes_complementares"):
+            detalhes.append("O que observar: " + doc["verificacoes_complementares"])
+        blocos.append(" ".join(detalhes))
+    resposta = [observacoes]
+    if blocos:
+        resposta.extend(["Hipóteses registradas nesta análise e apoiadas pelos trechos consultados:", "\n".join(blocos)])
+    if not blocos or len(fontes) < len(analise["hipoteses"]):
+        resposta.append("O registro não contém evidência documental suficiente para explicar todas as hipóteses. "
+                        "Compare as duas faces das folhas e anote a progressão das alterações no cultivo.")
+    resposta.append("Manchas semelhantes podem ocorrer em causas diferentes. As observações da imagem orientam a investigação. "
+                    "A confirmação da causa depende de avaliação agronômica, com inspeção ou exame complementar quando indicado.")
+    return {"pronto": True, "status": "hipoteses_visuais" if fontes else "observacoes_visuais",
+            "resposta": "\n\n".join(resposta), "fontes": fontes}
 
 
 def responder_pergunta(texto, local=None, nome="", conversa=None, analise_id=None):
@@ -448,38 +488,43 @@ def responder_pergunta(texto, local=None, nome="", conversa=None, analise_id=Non
         return {"pronto": False, "resposta": "Escreva sua dúvida sobre o cultivo de morangos."}
     if not TRAVA_TEXTO.acquire(blocking=False):
         return {"pronto": False, "aviso": True, "resposta": "O agente está atendendo outra consulta. Tente novamente em instantes."}
+    analise, observacoes = None, ""
     try:
-        from cultivo_v151 import requer_clima, normalizar
-        usa_clima = requer_clima(texto)
-        dados_clima, nome_local = clima_seguro(local) if usa_clima and local else (None, None)
-        if local and usa_clima and dados_clima is None:
-            return {"pronto": False, "aviso": True, "status": "clima_indisponivel",
-                    "resposta": "Não consegui obter o clima desta região. Confira sua localização na aba Clima ou tente novamente."}
         analise, resposta_visual = _contexto_visual(texto, conversa, analise_id)
         if resposta_visual:
             return resposta_visual
         observacoes = ("A triagem da foto registrou:\n\n" +
                        "\n".join(f"- {item}" for item in analise["observacoes"])) if analise else ""
-        consulta = normalizar(texto)
-        if analise and re.search(r"\bhipoteses?\b", consulta) and analise["hipoteses"]:
-            observacoes += "\n\nHipóteses registradas para investigação:\n" + "\n".join(
-                f"- {nome}" for nome in analise["hipoteses"])
+        consulta = cultivo_agente.sem_acentos(texto.lower())
+        if analise and re.search(r"\b(?:hipoteses?|sugeri\w*|diferenciar|por que|expliqu\w*)\b", consulta):
+            return explicar_hipoteses(analise, observacoes)
         if analise and not re.search(r"\b(como (?:cuid\w*|control\w*|trat\w*)|tratar|causas?|doencas?|manejo|devo|orient\w*|recomend\w*)\b", consulta):
             return {"pronto": True, "status": "observacoes_visuais", "resposta": observacoes}
         if AGENTE is None:
             if analise:
-                return {"pronto": True, "status": "observacoes_visuais", "resposta": observacoes}
+                return explicar_hipoteses(analise, observacoes) if analise["hipoteses"] else {
+                    "pronto": True, "status": "observacoes_visuais", "resposta": observacoes}
             return {"pronto": False, "aviso": True, "resposta": AVISOS_SEM_AGENTE.get(
                 MOTIVO_SEM_AGENTE, "O agente de Cultivo está indisponível. Tente novamente mais tarde.")}
+        from cultivo_v151 import requer_clima
+        usa_clima = requer_clima(texto)
+        dados_clima, nome_local = clima_seguro(local) if usa_clima and local else (None, None)
+        contexto = ({k: analise[k] for k in ("observacoes", "hipoteses", "diagnostico_confirmado")}
+                    if analise else None)
         resposta = cultivo_agente.responder_para_app(
             AGENTE, texto, localizacao=nome_local, dados_clima=dados_clima,
-            conversa=conversa, analise_visual=analise,
+            conversa=conversa, analise_visual=contexto,
+            clima_indisponivel=bool(local and usa_clima and dados_clima is None),
         )
         if analise:
+            if resposta.get("status") != "respondido":
+                return explicar_hipoteses(analise, observacoes)
             resposta["resposta"] = observacoes + "\n\n" + resposta["resposta"]
         return resposta
     except Exception as erro:
         app.logger.warning("cultivo etapa=resposta erro=%s", type(erro).__name__)
+        if analise:
+            return explicar_hipoteses(analise, observacoes)
         msg = str(erro)
         if "429" in msg:
             texto_erro = "O Gemini está no limite de uso agora (erro 429). Espere um minuto e tente de novo."
@@ -523,7 +568,8 @@ def arquivos(arquivo):
 
 @app.get("/saude")
 def saude():
-    return jsonify(ok=MODELO is not None, modelo_versao=MODELO and MODELO["versao"],
+    revisao = os.getenv("RENDER_GIT_COMMIT", "")
+    return jsonify(revisao=revisao if re.fullmatch(r"[a-f0-9]{40}", revisao) else None, ok=MODELO is not None, modelo_versao=MODELO and MODELO["versao"],
                    modelo_arquivo=MODELO and MODELO["arquivo"], regra=analise_folha.REGRA, cultivo_ligado=AGENTE is not None,
                    cultivo_motivo=MOTIVO_SEM_AGENTE, segunda_opiniao_ligada=segunda_opiniao.ligado(),
                    segunda_opiniao_motivo=segunda_opiniao.MOTIVO_DESLIGADO,
@@ -723,6 +769,7 @@ def _analisar_foto():
                                        "caso": novo_caso or (caso_id if anteriores else ident_visual),
                                        "sinais": list(dict.fromkeys(sinais))[:12],
                                        "hipoteses": [x["doenca_ou_fator"] for x in h.get("top3", [])],
+                                       "ids_hipoteses": tuple(x["id"] for x in h.get("top3", []) if x.get("id")),
                                        "diagnostico_confirmado": False})
             resultado["analise_id"] = ident_visual
             do_dono = [k for k in VISUAIS if k[0] == conversa]
@@ -743,7 +790,9 @@ def _analisar_foto():
                             "imagens_bytes": imagens_bytes,
                             "nome": limpar_nome(request.form.get("nome")), "local": nome_local or "",
                             "clima_passado": (dados_clima or {}).get("historico"),
-                             "fonte_clima": (dados_clima or {}).get("fonte"),
+                            "fonte_clima": (dados_clima or {}).get("fonte"),
+                            "clima_desatualizado": (dados_clima or {}).get("desatualizado", False),
+                            "clima_consultado_em": (dados_clima or {}).get("consultado_em"),
                             "foto": foto.filename.replace("\\", "/").rsplit("/", 1)[-1][:80],
                             "resultado": {**resultado, "imagens": imagens_pdf}, "hipoteses": resultado.get("hipoteses")}
             while len(CASOS) > MAX_CASOS or sum(v.get("imagens_bytes", 0) for v in CASOS.values()) > MAX_BYTES_CASOS:
@@ -800,7 +849,10 @@ def baixar_relatorio(ident):
     if not PDF_DISPONIVEL:
         return jsonify(erro="O PDF está temporariamente indisponível."), 503
     from relatorio import gerar_pdf
+    inicio = time.perf_counter()
     pdf = gerar_pdf(caso)
+    registrar_metricas("pdf", "ok", {"tempo_total_ms": round((time.perf_counter() - inicio) * 1000, 1),
+                                    **(MEMORIA.medida() if MEMORIA else {})})
     return send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
                      download_name=f"relatorio_agronomo_{ident}.pdf")
 
@@ -836,7 +888,7 @@ def rota_clima():
         mensagens = {"cep": "A consulta ao ViaCEP está indisponível. Tente informar cidade e UF.",
                      "geocodificacao": "A busca de cidades está indisponível. Tente usar coordenadas ou volte mais tarde.",
                      "previsao": "Os serviços de previsão estão indisponíveis. Tente novamente mais tarde."}
-        return jsonify(ok=False, codigo=erro.etapa, erro=mensagens[erro.etapa]), 502
+        return jsonify(ok=False, codigo=erro.etapa, erro=mensagens[erro.etapa], **erro.localizacao), 502
     except (TimeoutError, OSError):
         app.logger.warning("clima etapa=consulta erro=rede")
         return jsonify(ok=False, erro="O serviço de clima está indisponível. Tente novamente."), 502
@@ -880,24 +932,34 @@ def ligar_hipoteses():
 
 def preparar_app(modelo=None, com_segunda_opiniao=True, com_hipoteses=True):
     global MODELO, AGENTE, MOTIVO_SEM_AGENTE, HIPOTESES_MOTIVO
-    configurar_metricas()
-    MODELO = analise_folha.carregar_modelo(modelo)
+    with etapa("configurar_metricas"):
+        configurar_metricas()
+    with etapa("carregar_cnn_gradcam"):
+        modelo_pronto = analise_folha.carregar_modelo(modelo)
+    render = os.getenv("RENDER") == "true"
     if com_hipoteses:
-        ligar_hipoteses()
+        with etapa("carregar_rag_visual"):
+            ligar_hipoteses()
+            if render and HIPOTESES_MOTIVO is not None:
+                raise RuntimeError("Base especializada indisponível.")
     else:
         HIPOTESES_MOTIVO = "desligadas (--sem-hipoteses)"
-    if not com_segunda_opiniao:
-        segunda_opiniao.MOTIVO_DESLIGADO = "desligada"
-        print("ℹ️  Segunda opinião do Gemini desligada: fotos só com a rede v4.3.")
-    elif segunda_opiniao.ligar(cultivo_agente.ler_chave()):
-        print("✅ Segunda opinião ligada: quando a rede v4.3 ficar em dúvida, o Gemini decide.")
-    else:
-        print("ℹ️  Segunda opinião desligada (sem chave do Gemini): fotos só com a rede v4.3.")
+    try:
+        with etapa("preparar_cliente_gemini_visual"):
+            segunda_opiniao.ligar(cultivo_agente.ler_chave() if com_segunda_opiniao else None)
+        if not com_segunda_opiniao:
+            segunda_opiniao.MOTIVO_DESLIGADO = "desligada"
+    except Exception:
+        segunda_opiniao.MOTIVO_DESLIGADO = "erro"
     try:
         AGENTE, MOTIVO_SEM_AGENTE = cultivo_agente.criar_agente()
     except Exception as erro:
         AGENTE, MOTIVO_SEM_AGENTE = None, "erro"
         app.logger.warning("cultivo etapa=inicializacao erro=%s", type(erro).__name__)
+    if render and (AGENTE is None and MOTIVO_SEM_AGENTE != "sem_chave" or
+                   segunda_opiniao.MOTIVO_DESLIGADO in {"erro", "sem_biblioteca"}):
+        raise RuntimeError("Inicialização local dos componentes Gemini falhou.")
+    MODELO = modelo_pronto
     if AGENTE is None and MOTIVO_SEM_AGENTE in AVISOS_SEM_AGENTE:
         print("⚠️  " + AVISOS_SEM_AGENTE[MOTIVO_SEM_AGENTE].replace(" 📷", ""))
     return app

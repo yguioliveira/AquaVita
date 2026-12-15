@@ -145,14 +145,21 @@ def gerar_pdf(caso):
     fonte = (caso.get("fonte_clima") or {}).get("nome", "Open-Meteo.com")
     E.append(_p("4. Clima dos últimos 7 dias (regional)", "h"))
     if caso.get("clima_passado"):
-        E.append(_p("Dados do tempo: " + _e(fonte) + (" — https://www.visualcrossing.com/" if fonte == "Visual Crossing Weather" else " — https://open-meteo.com/ (CC BY 4.0)"), "m"))
+        credito = ("Weather Data Provided by Visual Crossing · https://www.visualcrossing.com/"
+                   if fonte == "Visual Crossing Weather" else "Open-Meteo.com · https://open-meteo.com/ (CC BY 4.0)")
+        link_clima = "https://www.visualcrossing.com/" if fonte == "Visual Crossing Weather" else "https://open-meteo.com/"
+        E.append(_p(f'<link href="{link_clima}">{_e(credito)}</link>', "m"))
+        if caso.get("clima_desatualizado"):
+            E.append(_p("Dados de contingência. Última atualização: " + _e(caso.get("clima_consultado_em")), "m"))
     dias = caso.get("clima_passado") or []
-    if dias:
+    if dias and fonte == "Visual Crossing Weather":
+        E.append(_p("Histórico regional consultado para a triagem. Consulte os valores diários na interface do AquaVita."))
+    elif dias:
         linhas = [[""] + [datetime.fromisoformat(d["data"]).strftime("%d/%m") for d in dias],
                   ["Mín/máx (°C)"] + [f"{_num(d.get('temperatura_min_c'))}/{_num(d.get('temperatura_max_c'))}" for d in dias],
                   ["Chuva (mm)"] + [_num(d.get("precipitacao_mm"), 1) for d in dias]]
         t = Table(linhas, colWidths=[26 * mm] + [152 * mm / len(dias)] * len(dias)); t.setStyle(TABELA)
-        E += [t, _p("Dados regionais de modelo para a cidade informada, não medição na propriedade.", "m")]
+        E += [t, _p("Histórico regional para a localização informada. A tabela não mede as condições da propriedade.", "m")]
     else:
         E.append(_p("Clima não disponível (cidade não informada ou serviço fora do ar)."))
 

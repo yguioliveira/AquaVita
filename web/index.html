@@ -407,7 +407,7 @@ summary.av-btn{width:fit-content;cursor:pointer;list-style:none;text-align:left}
     $$('#geo,#cepok').forEach(b => b.disabled = true);
     try {
       const x = await fetch(API + '/clima', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pedido), signal: AbortSignal.timeout(60000) });
-      const c = await lerResposta(x, 'json', [409]);
+      const c = await lerResposta(x, 'json', [409, 502]);
       if (x.status === 409 && c.codigo === 'local_ambiguo') {
         if ($('#passo2').hidden) passo(2);
         const opcoes = Array.isArray(c.opcoes) ? c.opcoes.slice(0, 8).map(opcaoMunicipio).filter(Boolean) : [];
@@ -420,10 +420,20 @@ summary.av-btn{width:fit-content;cursor:pointer;list-style:none;text-align:left}
         }
         return;
       }
+      if (x.status === 502) {
+        if (c.codigo === 'previsao' && Number.isFinite(c.lat) && Number.isFinite(c.lon)) {
+          LOCAL = { lat: c.lat, lon: c.lon, nome: c.local || '' };
+          $('#tabclima').textContent = '🌦️ Clima';
+          if (!$('#passo2').hidden) passo(3);
+          bot(`<div class="bubble"><div class="warn">${esc(c.erro)}</div></div>`);
+          return;
+        }
+        throw new FalhaHttp(c.erro || recuperacao);
+      }
       if (!c.ok || !c.agora || !Array.isArray(c.dias) || !Array.isArray(c.alertas)
           || !Number.isFinite(c.lat) || !Number.isFinite(c.lon)) throw new FalhaHttp(recuperacao);
       LOCAL = { lat: c.lat, lon: c.lon, nome: c.local || '' };
-      $('#tabclima').textContent = `${c.agora.icone} ${medida(c.agora.temperatura, '°')}${c.local ? ' · ' + c.local.split(',')[0] : ''}`;
+      $('#tabclima').textContent = `${c.agora.temperatura == null ? '🌦️ Clima' : `${c.agora.icone || '🌦️'} ${medida(c.agora.temperatura, '°')}`}${c.local ? ' · ' + c.local.split(',')[0] : ''}`;
       if (!$('#passo2').hidden) passo(3);
       mostrarClima(c);
     } catch (erro) {
@@ -457,18 +467,21 @@ summary.av-btn{width:fit-content;cursor:pointer;list-style:none;text-align:left}
 
   const creditoClima = (fonte, antigo = false, quando = '') => {
     const visual = fonte === 'Visual Crossing Weather' || fonte?.nome === 'Visual Crossing Weather';
-    const credito = visual ? '<a href="https://www.visualcrossing.com/" target="_blank" rel="noopener">Visual Crossing Weather</a>' : '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)';
+    const credito = visual ? '<a href="https://www.visualcrossing.com/" target="_blank" rel="noopener">Weather Data Provided by Visual Crossing</a>' : '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)';
     return '<div class="creditos">Dados do tempo: ' + credito + (antigo ? ' · Última previsão disponível (desatualizada): ' + esc(quando) : '') + '</div>';
   };
   const listaAlertas = al => al.length ? `<ul class="alertas">${al.map(a => `<li class="${esc(a.tipo)}"><b>${esc(a.titulo)}</b>${esc(a.texto)}</li>`).join('')}</ul>` : '';
   function mostrarClima(c) {
-    const dia = (d, i) => i === 0 ? 'hoje' : new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+    const dia = d => d === c.data_grade ? 'hoje' : new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
     const a = c.agora;
+    const atual = !c.desatualizado && (a.temperatura != null || a.umidade != null || a.descricao);
     bot(`<div class="bubble"><div class="agentes"><span>🌦️ clima da sua região</span></div>
-      <div class="tempo"><div class="agora"><span class="ic">${esc(a.icone)}</span><div><span class="t">${medida(a.temperatura, '°C')}</span>
-        <small>${esc(c.local || 'sua região')} · ${esc(a.descricao)} · umidade ${medida(a.umidade, '%')}</small></div></div>
-      <div class="dias">${c.dias.map((d, i) => `<div class="dia"><b>${dia(d.data, i)}</b><span class="ic">${esc(d.icone)}</span>${medida(d.min, '°')} / ${medida(d.max, '°')}<br>🌧️ ${medida(d.chuva_mm, ' mm')}</div>`).join('')}</div></div>
-      ${c.alertas.length ? listaAlertas(c.alertas) : `<p class="what">${esc(comNome('Nenhum alerta de clima para o morango nos próximos dias. 🌿'))}</p>`}
+      <div class="tempo">${atual ? `<div class="agora"><span class="ic">${esc(a.icone)}</span><div><span class="t">${medida(a.temperatura, '°C')}</span>
+        <small>${esc(c.local || 'sua região')} · ${esc(a.descricao)} · umidade ${medida(a.umidade, '%')}</small></div></div>` :
+        `<p class="what">${esc(c.local || 'Sua região')} · condições atuais indisponíveis.</p>`}
+      <div class="dias">${c.dias.map(d => `<div class="dia"><b>${dia(d.data)}</b><span class="ic">${esc(d.icone)}</span>${medida(d.min, '°')} / ${medida(d.max, '°')}<br>🌧️ ${medida(d.chuva_mm, ' mm')}</div>`).join('')}</div></div>
+      ${c.alertas.length ? listaAlertas(c.alertas) : (!c.desatualizado && c.dias.length === 3 ?
+        `<p class="what">${esc(comNome('Nenhum alerta de clima para o morango nos próximos dias. 🌿'))}</p>` : '')}
       ${creditoClima(c.fonte, c.desatualizado, c.consultado_em)}</div>`);
   }
 
@@ -705,7 +718,7 @@ summary.av-btn{width:fit-content;cursor:pointer;list-style:none;text-align:left}
     if (!p?.dias?.length) return '';
     const valor = (v, unidade) => v == null ? '—' : `${v.toLocaleString('pt-BR')} ${unidade}`;
     const n = p.dias.length;
-    const titulo = (p.periodo === 'historico' ? 'Histórico modelado' : 'Previsão') + ` · ${n} ${n === 1 ? 'dia' : 'dias'}`;
+    const titulo = (p.periodo === 'historico' ? 'Histórico regional' : 'Previsão') + ` · ${n} ${n === 1 ? 'dia' : 'dias'}`;
     const linhas = p.dias.map(d => `<tr><td>${esc(d.data.split('-').reverse().slice(0, 2).join('/'))}</td>
       <td>${valor(d.min, '°C')} / ${valor(d.max, '°C')}</td><td>${valor(d.chuva_mm, 'mm')}</td></tr>`).join('');
     return `<div class="txt"><h4>${titulo}</h4><p>${esc(p.local)}</p><div class="tabela"><table>

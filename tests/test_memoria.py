@@ -110,7 +110,7 @@ def test_cache_inativo_cgroup_nao_confundido_com_memoria_de_trabalho(tmp_path):
     assert controle.pronto()
     assert controle.cabe(22 * memoria.MB, admissao=True)
     assert controle.medida() == {"memoria_cgroup_mb": 534.4, "memoria_trabalho_mb": 384.4,
-                                 "memoria_cache_inativo_mb": 150.0, "memoria_rss_mb": 307.2}
+                                 "memoria_cache_inativo_mb": 150.0, "memoria_rss_mb": 307.2, "memoria_anon_mb": 310.0}
     # Não descontar cache ativo, nem presumir cache quando a estatística não existe.
     stat.write_text("active_file 150000000\n", encoding="ascii")
     assert not controle.pronto()
@@ -143,3 +143,27 @@ def test_prontidao_reflete_bloqueio_de_memoria(servidor, monkeypatch):
     uso[0] = 350 * memoria.MB
     r = cliente.get("/prontidao")
     assert r.status_code == 200 and r.json == {"ok": True}
+
+
+def test_pressao_persistente_ociosa_recupera_so_depois_de_estar_saudavel(monkeypatch):
+    from aquavita import memoria
+    uso, agora, recuperacoes = [460_000_000], [0], []
+    monkeypatch.setattr(memoria, "liberar_heap", lambda: None)
+    controle = memoria.ControleMemoria(lambda: (uso[0], None, "simulado"), reiniciar=True,
+                                       relogio=lambda: agora[0], recuperar=lambda: recuperacoes.append(True))
+    controle.verificar()
+    agora[0] = 70
+    controle.verificar()
+    assert not recuperacoes and not controle.pronto()
+    uso[0] = 350_000_000
+    controle.verificar()
+    assert controle.pronto()
+    uso[0] = 460_000_000
+    controle.verificar()
+    agora[0] = 129
+    controle.verificar()
+    assert not recuperacoes
+    agora[0] = 130
+    controle.verificar()
+    controle.verificar()
+    assert recuperacoes == [True]

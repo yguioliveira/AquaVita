@@ -60,10 +60,13 @@ def leitor_linux(proc=Path("/proc"), cgroup=Path("/sys/fs/cgroup")):
                 campos = linha.split()
                 if len(campos) == 2 and campos[1].isdecimal():
                     estat[campos[0]] = int(campos[1])
-            chave = "inactive_file" if arquivo.name == "memory.current" else "total_inactive_file"
+            v2 = arquivo.name == "memory.current"
+            chave = "inactive_file" if v2 else "total_inactive_file"
             # Somente cache de arquivo inativo: não descontar anon, slab ou cache ativo.
             cache = min(total, estat.get(chave, 0)) if total is not None else 0
             return {"total": total, "cache_inativo": cache,
+                    "anon": estat.get("anon" if v2 else "total_rss"),
+                    "arquivo": estat.get("file" if v2 else "total_cache"),
                     "trabalho": total - cache if total is not None else None,
                     "rss": rss()[0], "limite": limite}
 
@@ -96,15 +99,17 @@ class ControleMemoria:
         self.drenando = False
         self.solicitada = False
         self.critico_desde = None
+        self.pressao_desde = None
         self.livre_desde = None
         self.ultima_limpeza = float("-inf")
         self.inicio = relogio()
 
     def _medicao(self):
-        usados, limite, fonte = self.leitor()
         detalhes = self.leitor.detalhes() if hasattr(self.leitor, "detalhes") else {}
         if detalhes:
-            usados = detalhes["trabalho"]
+            usados, limite, fonte = detalhes["trabalho"], detalhes["limite"], "cgroup"
+        else:
+            usados, limite, fonte = self.leitor()
         limites = self.limites if not limite else tuple(
             min(config, int(limite * fracao)) for config, fracao in zip(self.limites, (.78, .88, .94)))
         return usados, limites, fonte, detalhes
@@ -134,6 +139,8 @@ class ControleMemoria:
                     for nome, valor in (("cgroup", detalhes["total"]),
                                         ("trabalho", usados),
                                         ("cache_inativo", detalhes["cache_inativo"]),
+                                        ("anon", detalhes.get("anon")),
+                                        ("arquivo", detalhes.get("arquivo")),
                                         ("rss", detalhes["rss"]))
                     if valor is not None}
         return {f"memoria_{fonte}_mb": round(usados / MB, 1)}
@@ -191,20 +198,30 @@ class ControleMemoria:
                 LOG.warning("memoria nivel=%s fonte=%s uso_mb=%.1f limite_critico_mb=%.1f",
                             nivel, fonte, usados / MB, critica / MB)
                 self.nivel = nivel
-            if nivel != "critica":
-                self.critico_desde = None
+            if usados < elevada:
+                self.critico_desde = self.pressao_desde = None
                 self.drenando = False
                 return
-            if self.critico_desde is None:
-                self.critico_desde = agora
-            duracao = agora - self.critico_desde
-            if not self.reiniciar or not self.armado or agora - self.inicio < 60 or duracao < 8:
+            if self.pressao_desde is None:
+                self.pressao_desde = agora
+            if nivel == "critica":
+                if self.critico_desde is None:
+                    self.critico_desde = agora
+                duracao = agora - self.critico_desde
+                persistente = duracao >= 8
+            else:
+                self.critico_desde = None
+                duracao = agora - self.pressao_desde
+                persistente = duracao >= 60 and not self.ocupado
+                if not persistente:
+                    self.drenando = False
+            if not self.reiniciar or not self.armado or agora - self.inicio < 60 or not persistente:
                 return
             if not self.drenando:
                 LOG.warning("memoria evento=drenagem uso_mb=%.1f operacao_ativa=%s", usados / MB, self.ocupado)
                 self.drenando = True
             em_transito = self.livre_desde is not None and agora - self.livre_desde < 2
-            if self.solicitada or ((self.ocupado or em_transito) and duracao < 30):
+            if self.solicitada or (em_transito or self.ocupado) and (nivel != "critica" or duracao < 30):
                 return
             self.solicitada = True
         LOG.error("memoria evento=recuperacao_controlada uso_mb=%.1f fonte=%s", usados / MB, fonte)

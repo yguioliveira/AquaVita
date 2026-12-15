@@ -18,6 +18,8 @@ import json
 import time
 import os
 import logging
+
+from aquavita.servicos.gemini import MODELOS_PADRAO, bloqueado, classificar, modelos_configurados
 from PIL import Image
 
 _LOGGER = logging.getLogger(__name__)
@@ -55,9 +57,7 @@ Devolva só JSON: {"e_folha_de_morango": "sim" | "nao" | "incerto", "resposta": 
 "motivo": "frase curta", "sinais": ["chave do catálogo"]}. Catálogo:
 """ + json.dumps(SINAIS, ensure_ascii=False)
 
-MODELOS = ("gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-3.5-flash")   # tenta na ordem
-if os.environ.get("AQUAVITA_GEMINI_MODELOS_VISUAIS"):
-    MODELOS = tuple(m.strip() for m in os.environ["AQUAVITA_GEMINI_MODELOS_VISUAIS"].split(",") if m.strip()) or MODELOS
+MODELOS = modelos_configurados(os.getenv("AQUAVITA_GEMINI_MODELOS_VISUAIS", ""))[:3] or MODELOS_PADRAO
 PARA_CLASSE = {"saudavel": "folha_boa", "doente": "folha_ruim"}
 LADO_MAXIMO = 1024
 TEMPO_POR_CHAMADA = 15     # segundos; se o Gemini não responder, desiste
@@ -109,16 +109,39 @@ def opinar(imagem, mime_original="image/jpeg"):
             return None
     parte = _tipos.Part.from_bytes(data=_foto_reduzida(imagem), mime_type="image/jpeg")
     inicio = time.monotonic()
+    tentativas = chamadas = falhas = tokens_entrada = tokens_saida = 0
+    modelo_respondeu = None
     for modelo in MODELOS:
+        motivo_bloqueio = bloqueado(modelo)
+        if motivo_bloqueio:
+            _LOGGER.info("visual etapa=gemini modelo=%s evento=ignorado motivo=%s", modelo, motivo_bloqueio)
+            continue
         restante = TEMPO_TOTAL - (time.monotonic() - inicio)
         if restante < 1:
             break
         config = _tipos.GenerateContentConfig(response_mime_type="application/json", temperature=0,
             http_options=_tipos.HttpOptions(timeout=int(min(restante, TEMPO_POR_CHAMADA) * 1000),
                                             retry_options=_tipos.HttpRetryOptions(attempts=1)))
+        tentativas += 1
+        _LOGGER.info("visual etapa=gemini modelo=%s tentativa=%d", modelo, tentativas)
         try:
             r = _cliente.models.generate_content(model=modelo, contents=[parte, PERGUNTA], config=config)
-            j = json.loads(r.text)
+        except Exception as erro:
+            falhas += 1
+            motivo, alternar = classificar(erro, modelo)
+            _LOGGER.warning("visual etapa=gemini modelo=%s erro=%s motivo=%s",
+                            modelo, type(erro).__name__, motivo)
+            if not alternar:
+                break
+            continue
+        chamadas += 1
+        uso = getattr(r, "usage_metadata", None)
+        tokens_entrada += getattr(uso, "prompt_token_count", None) or 0
+        tokens_saida += getattr(uso, "candidates_token_count", None) or 0
+        try:
+            j = json.loads(r.text or "")
+            if not isinstance(j, dict):
+                raise ValueError("Resposta visual incompatível")
             resposta = str(j.get("resposta", "")).strip().lower()
             e_morango = str(j.get("e_folha_de_morango", "")).strip().lower()
             if resposta not in {"saudavel", "doente", "incerto"} or e_morango not in {"sim", "nao", "incerto"}:
@@ -133,12 +156,16 @@ def opinar(imagem, mime_original="image/jpeg"):
                 "nao": "A imagem não parece mostrar uma folha de morangueiro.",
                 "incerto": "A foto não permite confirmar a espécie.",
             }[e_morango]
-            return {"classe": PARA_CLASSE.get(resposta, "incerto"), "resposta": resposta, "e_morango": e_morango,
-                    "sinais": sinais, "motivo": motivo, "modelo": modelo}
-        except Exception as erro:
-            codigo = getattr(erro, "code", None)
-            _LOGGER.warning("visual etapa=gemini erro=%s http=%s", type(erro).__name__,
-                            codigo if isinstance(codigo, int) else "-")
-            if codigo in (401, 403):
-                break
+            modelo_respondeu = modelo
+        except ValueError:
+            _LOGGER.warning("visual etapa=gemini modelo=%s motivo=resposta_invalida", modelo)
+            continue
+        break
+    _LOGGER.info("visual etapa=gemini evento=resumo modelo_respondeu=%s chamadas_llm=%d tentativas_llm=%d "
+                 "falhas_llm=%d tokens_entrada=%d tokens_saida=%d segundos=%.3f",
+                 modelo_respondeu or "-", chamadas, tentativas, falhas, tokens_entrada, tokens_saida,
+                 time.monotonic() - inicio)
+    if modelo_respondeu is not None:
+        return {"classe": PARA_CLASSE.get(resposta, "incerto"), "resposta": resposta, "e_morango": e_morango,
+                "sinais": sinais, "motivo": motivo, "modelo": modelo_respondeu}
     return None

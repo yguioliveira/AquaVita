@@ -850,11 +850,14 @@ def criar_agente():
         return None, "sem_chave"
     if not (PASTA_BASE / "chunks.jsonl").exists():
         return None, "sem_base"
+    from aquavita.inicializacao import etapa
     try:
-        import cultivo_v151
+        with etapa("importar_cultivo_rag"):
+            import cultivo_v151
     except ImportError:
         return None, "sem_biblioteca"
-    cultivo_v151.configurar(chave)
+    with etapa("preparar_clientes_gemini_cultivo"):
+        cultivo_v151.configurar(chave)
     agente = cultivo_v151.AgenteCultivoTools()
     print(f"✅ Agente de Cultivo {VERSAO_AGENTE} ligado (LangChain + {cultivo_v151.MODELO}): "
           + ", ".join(f"índice {n} {len(d['chunks'])} trechos" for n, d in cultivo_v151.INDICES_RAG.items()))
@@ -915,6 +918,21 @@ def _resposta_com_clima(resposta, clima, aviso, pergunta=""):
     texto = re.sub(r"\*\*Acumulado previsto[^\n]*", "", texto)                       # total vai no cartão
     texto = re.sub(r"[^.\n]*\b(?:Gemini|soma dos valores)\b[^.\n]*\.?", "", texto)    # nada técnico para o produtor
     texto = re.sub(r"\n{3,}", "\n\n", texto).strip()
+    if janela["periodo"] == "atual" and janela["atuais"]:
+        atual = janela["atuais"]
+        partes = []
+        for campo, unidade, descricao in (("temperatura", "°C", "temperatura"), ("umidade", "%", "umidade")):
+            valor = atual.get(campo)
+            if type(valor) in (float, int):
+                partes.append(f"{descricao} {valor:g} {unidade}".replace(".", ","))
+        if atual.get("descricao"):
+            partes.append(atual["descricao"])
+        local = clima.get("localizacao") or "sua região"
+        instante = atual.get("observado_em")
+        data = f" · {instante}" if instante else ""
+        return f"Condições regionais em {local}{data}. " + ", ".join(partes) + f". Fonte: {clima['fonte']}.", None
+    if clima.get("desatualizado"):
+        texto = "Última atualização disponível em " + str(clima["consultado_em"]) + ". A tabela mostra dados de contingência."
     if not janela["dias"]:
         return texto, None
     dias = []
@@ -961,8 +979,24 @@ def _orientacao_climatica(dias):
     return " ".join(partes)
 
 
+def formatar_fonte(n, fonte, trecho, escopo=""):
+    """Contrato de referência exibido pelo cartão de fontes do Cultivo."""
+    pagina = fonte.get("pagina_pdf")
+    pdf = _pdfs_das_fontes().get(trecho.get("fonte_id")) if pagina else None
+    link_pdf = f"{urldefrag(pdf).url}#page={pagina}" if type(pagina) is int and pagina > 0 and str(pdf).startswith("https://") else ""
+    localizador = fonte.get("localizador")
+    if isinstance(localizador, dict):
+        localizador = localizador.get("valor")
+    return {"n": n, "titulo": fonte.get("titulo") or trecho.get("titulo", "Publicação"),
+            "instituicao": fonte.get("instituicao") or "", "ano": fonte.get("ano") or "",
+            "pagina": pagina or "", "link": fonte.get("url") or "", "link_pdf": link_pdf,
+            "localizador": localizador if isinstance(localizador, str) else "",
+            "escopo": escopo, "tipo_texto": fonte.get("tipo_texto") or "",
+            "trecho": re.sub(r"\s+", " ", trecho.get("texto", "")).strip()}
+
+
 def responder_para_app(agente, pergunta, detalhes="", localizacao=None, sistema_cultivo="nao_informado",
-                       *, dados_clima=None, conversa=None, analise_visual=None):
+                       *, dados_clima=None, conversa=None, analise_visual=None, clima_indisponivel=False):
     """Chama o Agente 1 v1.5.1 (contrato JSON 1.0) e devolve no formato que a tela usa (texto com selinhos + fontes)."""
     import cultivo_v151
     from clima import para_cultivo
@@ -971,33 +1005,21 @@ def responder_para_app(agente, pergunta, detalhes="", localizacao=None, sistema_
     clima_validado = para_cultivo(dados_clima, localizacao)
     entrada = {"versao_contrato": "1.0", "pergunta": str(pergunta).strip()[:1500],
                "localizacao": localizacao if clima_validado else _cidade_uf(localizacao),
-               "sistema_cultivo": sistema_cultivo, "analise_visual": analise_visual, "clima": clima_validado}
+               "sistema_cultivo": sistema_cultivo, "analise_visual": analise_visual, "clima": clima_validado,
+               "clima_indisponivel": clima_indisponivel}
     if len(entrada["pergunta"]) < 3:
         entrada["pergunta"] = (entrada["pergunta"] + " ?").ljust(3, "?")
     r = agente.responder_json(entrada, conversa=conversa)
     registrar_metricas("cultivo", r["status"], r["metricas"])
     por_id = {c["id"]: c for d in cultivo_v151.INDICES_RAG.values() for c in d["chunks"]}
     ids = [f["id"] for f in r.get("fontes", [])]
-    fontes = []
-    for n, f in enumerate(r.get("fontes", []), 1):
-        t = por_id.get(f["id"], {})
-        trecho = re.sub(r"\s+", " ", t.get("texto", "")).strip()
-        pagina, pdf = f.get("pagina_pdf"), _pdfs_das_fontes().get(t.get("fonte_id"))
-        link_pdf = f"{urldefrag(pdf).url}#page={pagina}" if isinstance(pagina, int) and pagina > 0 and str(pdf).startswith("https://") else ""
-        localizador = f.get("localizador")
-        if isinstance(localizador, dict):
-            localizador = localizador.get("valor")
-        fontes.append({"n": n, "titulo": f.get("titulo") or t.get("titulo", "Publicação"),
-                       "instituicao": f.get("instituicao") or "", "ano": f.get("ano") or "",
-                       "pagina": pagina or "", "link": f.get("url") or "", "link_pdf": link_pdf,
-                       "localizador": localizador if isinstance(localizador, str) else "",
-                       "escopo": cultivo_v151.escopo_documental(t), "tipo_texto": f.get("tipo_texto") or "",
-                       "trecho": trecho})
+    fontes = [formatar_fonte(n, f, t, cultivo_v151.escopo_documental(t))
+              for n, f in enumerate(r.get("fontes", []), 1) if (t := por_id.get(f["id"]))]
     resposta = _numerar_citacoes(r.get("resposta", ""), ids)
     resposta = re.sub(r"\bnão ordene automaticamente\b", "avalie a necessidade antes de decidir", resposta, flags=re.I)
     resposta, previsao = _resposta_com_clima(resposta, r.get("clima"), cultivo_v151.AVISO_NUMEROS_CLIMA,
                                             pergunta)
-    if (previsao and previsao["periodo"] == "previsao" and r.get("status") == "respondido"
+    if (previsao and not previsao["desatualizado"] and previsao["periodo"] == "previsao" and r.get("status") == "respondido"
             and re.search(r"\b(?:irrig\w*|reg\w*)\b", cultivo_v151.normalizar(pergunta))):
         resposta += "\n\n" + _orientacao_climatica(previsao["dias"])
     restritas = [(f["n"], f["escopo"]) for f in fontes if "recirculação" in f["escopo"] or "semihidropônico" in f["escopo"]]

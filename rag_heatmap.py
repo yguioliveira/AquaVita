@@ -17,6 +17,7 @@ Depende apenas de numpy e opencv (cv2). Resultado = hipóteses para investigar, 
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import re
@@ -25,6 +26,9 @@ import urllib.error
 import urllib.request
 from collections import Counter
 from pathlib import Path
+from time import perf_counter
+
+from aquavita.servicos.gemini import bloqueado, pausar_cota_compartilhada
 
 import cv2
 import numpy as np
@@ -32,6 +36,9 @@ import numpy as np
 # --------------------------------------------------------------------------------------
 # 1) CARACTERÍSTICAS DO MAPA DE CALOR
 # --------------------------------------------------------------------------------------
+
+LOG = logging.getLogger(__name__)
+MODELO_EMBEDDING = "gemini-embedding-001"
 
 CORES = ["escuro", "branco", "purpura", "avermelhado", "pardo", "amarelo", "verde"]
 
@@ -276,6 +283,9 @@ class BaseDoencas:
             p = p / "dados" / "doencas"
         with open(p / "chunks.jsonl", encoding="utf-8") as fh:
             self.chunks = [json.loads(l) for l in fh if l.strip()]
+        self.por_id = {ch["id"]: ch for ch in self.chunks}
+        if len(self.por_id) != len(self.chunks):
+            raise ValueError("IDs duplicados na base especializada")
         self.emb = np.load(p / "embeddings.npy")
         if self.emb.shape[0] != len(self.chunks):
             raise ValueError("embeddings.npy e chunks.jsonl com tamanhos diferentes")
@@ -303,7 +313,7 @@ class BaseDoencas:
         return self.emb @ q   # embeddings já são L2: produto interno = cosseno
 
 
-def embutir_consulta(texto, chave_api, modelo="gemini-embedding-001", dim=768, timeout=8):
+def embutir_consulta(texto, chave_api, modelo=MODELO_EMBEDDING, dim=768, timeout=8):
     """Mesma chamada usada para gerar a base (RETRIEVAL_QUERY, 768 dim, L2)."""
     corpo = json.dumps({"requests": [{
         "model": "models/" + modelo, "content": {"parts": [{"text": texto}]},
@@ -361,12 +371,25 @@ def ranquear(base, texto, k=3, chave_api=None, vetor_consulta=None, k_rrf=10, *,
     sims = {"lexical": base.sim_lexical(texto)}
     metodo = "lexical"
     aviso_busca = None
-    if vetor_consulta is None and (chave_api or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")):
-        try:
-            vetor_consulta = embutir_consulta(
-                texto, chave_api or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
-        except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as e:
-            aviso_busca = f"embedding indisponível ({type(e).__name__}); usei só a busca lexical"
+    chave = chave_api or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if vetor_consulta is None and chave:
+        if bloqueado(MODELO_EMBEDDING):
+            aviso_busca = "Embedding em pausa de cota; usei só a busca lexical."
+        else:
+            inicio = perf_counter()
+            status = "ok"
+            try:
+                vetor_consulta = embutir_consulta(texto, chave)
+            except (urllib.error.URLError, TimeoutError, KeyError, ValueError) as erro:
+                status = type(erro).__name__
+                if isinstance(erro, urllib.error.HTTPError) and erro.code == 429:
+                    espera = erro.headers.get("Retry-After", "")
+                    pausar_cota_compartilhada(int(espera) if espera.isdecimal() else 60)
+                    status = "cota"
+                aviso_busca = f"Embedding indisponível ({status}); usei só a busca lexical."
+            finally:
+                LOG.info("visual etapa=embedding modelo=%s status=%s segundos=%.3f",
+                         MODELO_EMBEDDING, status, perf_counter() - inicio)
     if vetor_consulta is not None:
         sims["semantica"] = base.sim_semantica(vetor_consulta)
         metodo = "semantica+lexical"

@@ -11,6 +11,7 @@ def sem_credenciais_e_rede(monkeypatch, request):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    monkeypatch.delenv("VISUAL_CROSSING_API_KEY", raising=False)
     monkeypatch.setenv("AQUAVITA_MONITOR", "0")
     monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
     monkeypatch.setenv("LANGSMITH_TRACING", "false")
