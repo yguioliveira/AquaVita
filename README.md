@@ -49,6 +49,7 @@ A migração local de 26/11/2026 registrou **15 testes offline aprovados, 1 igno
 - [Validação e evidências](docs/VALIDACAO.md)
 - [Auditoria da revisão de dezembro e checklist de homologação](docs/VALIDACAO_FINAL.md)
 - [Ajustes após a homologação no Render e teste de carga local](docs/HOMOLOGACAO_AJUSTES.md)
+- [Homologação final v1.0.0, variáveis, deploy e rollback](docs/HOMOLOGACAO_FINAL_V100.md)
 - [Limitações conhecidas](docs/LIMITACOES.md)
 - [Procedência e licenças](docs/LICENCAS_E_DADOS.md)
 
@@ -98,7 +99,7 @@ No Codespaces, o Dev Container instala o lockfile automaticamente. Configure as 
 
 Preencha `GEMINI_API_KEY` no `.env` ignorado pelo Git ou no gerenciador de segredos da hospedagem. Variáveis do processo têm precedência sobre o arquivo local.
 
-Sem chave, o modo local conserva a rede neural, o mapa de calor, a busca lexical de hipóteses, o clima e o PDF. No modo público padrão do Render, quando a espécie não é confirmada, a triagem fica inconclusiva e o aplicativo retém as hipóteses específicas. Com Gemini ativo, as perguntas e as imagens que acionam a checagem são enviadas ao provedor. ViaCEP e Open-Meteo funcionam com conexão externa e sem chave.
+Sem chave, o modo local conserva a rede neural, o mapa de calor, a busca lexical de hipóteses, o clima e o PDF. No modo público padrão do Render, quando a espécie não é confirmada, a triagem fica inconclusiva e o aplicativo retém as hipóteses específicas. Com Gemini ativo, as perguntas e as imagens que acionam a checagem são enviadas ao provedor. ViaCEP e Open-Meteo funcionam com conexão externa e sem chave. O catálogo IBGE atende à resolução de sedes municipais quando a geocodificação remota falha. Configure `VISUAL_CROSSING_API_KEY` como segredo para a contingência meteorológica. O cache vale 30 minutos e pode ser usado por até duas horas em contingência, com carimbo de atualização e sem condições atuais.
 
 `AQUAVITA_GEMINI_MODEL` e `AQUAVITA_GEMINI_MODELOS_VISUAIS` permitem escolher modelos disponíveis na sua conta. Os padrões foram preservados do Colab; a disponibilidade depende do provedor. Alterar o modelo de **embedding** exige reconstruir os índices compatíveis, não apenas mudar o nome.
 
@@ -111,9 +112,9 @@ Sem chave, o modo local conserva a rede neural, o mapa de calor, a busca lexical
 
 ## Render
 
-Para validar em um serviço existente, selecione a branch de correção e mantenha o deploy manual. Use `python -m pip install -r requirements-linux-py312.lock.txt` no build e `python servidor.py` no start. Configure `PYTHON_VERSION=3.12.14`, `AQUAVITA_HOST=0.0.0.0` e `/prontidao` como health check. O Waitress usa a porta `PORT` fornecida pelo Render. O [Blueprint](render.yaml) registra esses parâmetros para o plano gratuito. A implantação permanece uma etapa de homologação. [Configuração de serviços web](https://render.com/docs/web-services) · [Versão do Python](https://render.com/docs/python-version)
+Para validar em um serviço existente, selecione a branch de correção e mantenha o deploy manual. Use `python -m pip install -r requirements-linux-py312.lock.txt` no build e `python -u servidor.py` no start. Configure `PYTHON_VERSION=3.12.14` e `/prontidao` como health check. O Waitress abre `0.0.0.0` com a porta `PORT` fornecida pelo Render antes de preparar o backend. O [Blueprint](render.yaml) registra esses parâmetros para o plano gratuito. A implantação permanece uma etapa de homologação. [Configuração de serviços web](https://render.com/docs/web-services) · [Versão do Python](https://render.com/docs/python-version)
 
-Configure `AQUAVITA_SECRET_KEY` como segredo aleatório persistente do serviço e mantenha uma instância enquanto usar memória de sessão e casos no processo. `/saude` informa quais componentes foram carregados. `/prontidao` confirma que a CNN está pronta, independentemente de Gemini e do clima. A aplicação usa cookies de sessão e limites locais de uso. A exposição pública de chaves com cota requer também limites no provedor e controle de acesso no perímetro.
+Configure `AQUAVITA_SECRET_KEY` como segredo aleatório persistente do serviço e mantenha uma instância enquanto usar memória de sessão e casos no processo. `/saude` informa quais componentes foram carregados. `/prontidao` retorna 503 durante a preparação e confirma a capacidade de atendimento após a inicialização. A disponibilidade remota de Gemini e clima é verificada nas consultas. A aplicação usa cookies de sessão e limites locais de uso. A exposição pública de chaves com cota requer também limites no provedor e controle de acesso no perímetro.
 
 Para a homologação no plano gratuito, habilite `AQUAVITA_MEMORIA=1`, `AQUAVITA_MEM_REINICIAR=1`, `AQUAVITA_EXIGIR_ESPECIE=1` e `MALLOC_ARENA_MAX=2` no painel do serviço existente. Os limites iniciais `AQUAVITA_MEM_ALERTA_MB=400`, `AQUAVITA_MEM_PRESSAO_MB=450` e `AQUAVITA_MEM_CRITICA_MB=480` usam MB decimais e podem baixar conforme o limite efetivo do cgroup. O monitor libera dados expirados, limita o trabalho concorrente e pode solicitar uma saída controlada. Sessões e casos em memória expiram após uma reinicialização. `AQUAVITA_MEM_REINICIAR=0` mantém a contenção e desativa a saída automática. [Configuração, medidas e roteiro](docs/VALIDACAO_FINAL.md)
 
@@ -187,4 +188,4 @@ A equipe manteve a regra v4.3 com os pesos v4.1 após comparar alternativas. Os 
 
 ### Estado da versão
 
-O Render foi homologado inicialmente em `cdb88e2` para inicialização, Gemini de cultivo e de visão, memória, upload, inferência e Grad-CAM. A revisão posterior corrige a seleção de localidades, a intenção de clima, a recuperação HTTP e o pico de memória. O novo deploy precisa confirmar o uso de memória e o retorno do processo na instância gratuita. Veja [o parecer e o checklist](docs/VALIDACAO_FINAL.md).
+A branch de homologação contém instrumentação de inicialização, contingência meteorológica, fallback Gemini e explicação documental das hipóteses da foto selecionada. Os testes locais e públicos executados, a auditoria de variáveis e as validações credenciadas pendentes estão no [relatório final](docs/HOMOLOGACAO_FINAL_V100.md).

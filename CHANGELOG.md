@@ -2,6 +2,14 @@
 
 ## Não publicado — homologação final
 
+### Estabilização para homologação v1.0.0
+
+- Waitress abre a porta antes dos imports pesados. A prontidão preserva o 503 até a publicação do backend e a inicialização registra duração, memória e falhas por etapa.
+- Clima compartilhado entre interface, Cultivo, triagem e PDF. Contingência Open-Meteo/Visual Crossing, cache por posição, limites de concorrência, pausa de provedores e resolução de sedes municipais pelo catálogo IBGE.
+- A memória visual recupera os trechos especializados usados para sugerir hipóteses. A explicação valida os IDs e sinais preservados na análise selecionada e indica lacunas de evidência.
+- Fallback Gemini limitado a modelos documentados, com distinção entre erro temporário, indisponibilidade de modelo e cota compartilhada. As métricas registram respostas parciais e falhas do ReAct.
+- Pressão elevada persistente em processo ocioso também admite saída preventiva após funcionamento saudável. Ensaios isolados e pendências reais no [parecer de homologação](docs/HOMOLOGACAO_FINAL_V100.md).
+
 ### Reteste após `11493de`
 
 - A previsão respeita o período solicitado. As orientações de cultivo comparam as temperaturas e as chuvas previstas e explicitam as verificações que dependem das condições da propriedade.
