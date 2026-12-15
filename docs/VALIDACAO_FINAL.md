@@ -1,5 +1,62 @@
 # Auditoria e homologação final do AquaVita
 
+## Reteste no Render gratuito após `cdb88e2`
+
+**Parecer da revisão.** A branch está pronta para um novo deploy de homologação no plano gratuito. A estabilidade, a recuperação automática do novo processo pelo Render e a causa específica do 502 upstream precisam de observação na nova instância. Esta rodada e a anterior foram funcionais, sem medir a precisão científica da CNN.
+
+### Evidências e correções direcionadas
+
+| Achado | Causa e correção |
+| --- | --- |
+| BUG-01, seleção de municípios | Na instância existente, `POST /clima` para Campinas devolveu 409 com `opcoes` contendo nomes completos como strings. O JavaScript desestruturava cada string em três caracteres, exibindo o terceiro, `m`. A API agora devolve `municipio`, `uf`, `lat`, `lon` validados. O navegador envia as coordenadas da opção escolhida e entende o formato antigo durante a troca de versões. A geocodificação prioriza a sede e agrupa variantes com o mesmo nome e UF. `clima.py`, `web/index.html`. |
+| BUG-02, previsão indisponível | Na mesma instância, Campinas, SP devolveu 502 com `codigo=previsao`. A localização foi resolvida. A etapa anterior escondia se o erro era HTTP, DNS, TLS, timeout ou estrutura da resposta. Os GETs têm timeouts de conexão e leitura, duas tentativas para geocodificação ou CEP e até três para previsão. 429 só volta a tentar com um intervalo explícito de até dois segundos. Erros permanentes e TLS retornam sem insistir. O sistema valida JSON e datas, mantém dados ausentes como indisponíveis e registra host, etapa, número da tentativa, duração, status e categoria sem coordenadas ou texto bruto. A resposta pública de Campinas continua exigindo confirmação após o deploy. `clima.py`, `aquavita/servicos/clima.py`, `app.py`, `web/index.html`. |
+| BUG-03, intenção de clima | A combinação de `irrigação` com um prefixo amplo de `próximas` confundia “nas próximas orientações” com uma data de irrigação. As regras agora consideram a frase e expressões temporais de fato, preservam a recuperação de fatos e evitam inferir semi-hidroponia só pela menção de substrato. ReAct, tools e índices preservados. `cultivo_v151.py`, `app.py`. |
+| BUG-04, estouro de memória | O Render registrou uso acima de 512 MB em análises consecutivas. No ensaio local, o JPEG de 4.000 px reproduziu um salto acima de 512 MiB. A revisão evita cópias EXIF em resolução cheia, usa redução no decodificador JPEG, redimensiona por canal quando necessário, divide as inferências em lotes de dois, desenha sobreposições no tamanho de saída e guarda apenas os dois JPEGs que o PDF usa. Mantém um modelo por processo, Grad-CAM e PDFs. Atribuir a pressão a um alocador específico no Render ainda exige telemetria da instância. `analise_folha.py`, `app.py`, `relatorio.py`, `servidor.py`. |
+| BUG-05, erro vazando para o navegador | O cliente chamava `Response.json()` para respostas vazias e HTML do proxy. Agora verifica status, tipo, corpo e contrato antes de usar dados, valida a assinatura do PDF e apresenta erros de indisponibilidade em português com opção explícita de repetir. `web/index.html`. |
+| Espécie e orientações | Quando o modo público não confirma morangueiro, mantém a triagem inconclusiva e retém hipóteses, PDF e contexto específico da foto. Uma resposta visual negativa rejeita a espécie. Bordas queimadas direcionam a atenção para drenagem, umidade, adubação e sais. A remoção de folhas e o isolamento deixaram de ser instruções automáticas. `app.py`, `web/index.html`. [Embrapa](https://www.cnpuv.embrapa.br/uzum/morango/sal.html) |
+
+O reteste fornecido confirmou em `cdb88e2` a inicialização, a interface, os endpoints de saúde, Gemini de cultivo e visão, fontes numeradas, memória, uploads, triagem e Grad-CAM. Links das fontes, contexto visual, múltiplas fotos, PDF, busca de agrônomos e isolamento permanecem como itens de homologação na instância. Nenhuma reprovação foi atribuída a esses fluxos apenas por falta de evidência.
+
+### Consumo observado
+
+25 análises consecutivas em cada revisão no mesmo Windows, Python 3.12.10 e processador, com o servidor Flask em processo, CNN, Grad-CAM e RAG lexical reais e sem chamadas Gemini. O conjunto repetiu quatro fotos de referência e um JPEG sintomático ampliado para 4.000 px para estressar a decodificação. Cada rodada gerou quatro PDFs. A classe de cada entrada coincidiu entre as duas revisões.
+
+| Após a análise | Working set anterior (MiB) | Working set corrigido (MiB) | Pico anterior (MiB) | Pico corrigido (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Inicialização | 277,1 | 272,7 | 277,1 | 272,7 |
+| 1 | 370,1 | 333,6 | 372,5 | 345,5 |
+| 5, primeiro JPEG de 4.000 px | 369,8 | 333,0 | 552,9 | 412,3 |
+| 10 | 387,2 | 345,1 | 555,1 | 414,6 |
+| 15 | 373,7 | 338,0 | 560,1 | 416,9 |
+| 20 | 391,1 | 346,5 | 560,1 | 418,5 |
+| 25 | 394,0 | 347,9 | 563,7 | 419,2 |
+
+O pico caiu 144,5 MiB (25,6%). A mediana local foi de 261 ms antes e 294 ms depois, com quatro downloads incluídos. Working set do Windows mede memória física residente do processo. O cgroup Linux também pode contabilizar memória de outros processos, buffers e cache de arquivos. Esses números não substituem a medição com Gemini e CPU compartilhada no Render.
+
+### Monitor e recuperação
+
+- `aquavita/memoria.py` lê cgroups v2 ou v1, usa o limite efetivo de ancestral quando disponível e recorre ao RSS do processo em Linux sem cgroup limitado. Os limites 400, 450 e 480 **MB decimais** correspondem a aproximadamente 381,5, 429,2 e 457,8 MiB. Eles também são limitados a 78%, 88% e 94% do teto reportado pelo cgroup.
+- No alerta, o servidor limpa estados expirados e tenta liberar heap. Sob pressão elevada, novas análises, perguntas e PDFs podem receber 503 com `Retry-After`. Só uma dessas operações entra por vez com o monitor ativo. Há teste de margem antes de decodificar fotos grandes. O servidor continua aceitando rotas leves enquanto houver condição de atender.
+- Pressão crítica sustentada por pelo menos oito segundos inicia drenagem. Após limpar os estados expirados, o servidor aguarda trabalho admitido e dá prazo curto para entregar a resposta. Se a pressão persistir, solicita a saída 75 do Waitress. O prazo máximo de pressão crítica para uma operação ainda em andamento é de 30 segundos antes da solicitação de saída. O cliente precisa repetir a operação explicitamente.
+- O reinício automático exige 60 segundos mínimos de vida e uma operação pesada já concluída com folga. Uma instância que nasce em pressão crítica entra em contenção sem repetir a saída. A recuperação ocorre no máximo uma vez por processo. O plano gratuito tem disco efêmero e o histórico em RAM se perde. A retenção de memória pelo TensorFlow e pelos alocadores nativos continua possível após a limpeza. [Health checks do Render](https://render.com/docs/health-checks) · [Limites do plano gratuito](https://render.com/docs/free)
+
+### Testes e próximos passos
+
+- **Automatizados locais:** 59 testes aprovados, dois integrações públicas opt-in ignoradas na suíte offline. Executadas separadamente, as duas integrações reais de ViaCEP e Open-Meteo passaram no Windows. Regressões HTTP e de retry simulam DNS, TLS, timeout, 400, 429, 502/503 e corpos inválidos.
+- **Navegador real com API simulada:** Edge confirmou rótulos completos, pedido correto ao clicar na opção, compatibilidade legada, retomada após respostas HTML/vazias, apenas um envio por ação, contrato de PDF e clique até a fonte numerada. `node tests/navegador.cjs` usa Playwright instalado para teste. A matriz do GitHub Actions foi ampliada para verificar esses contratos.
+- **Waitress por HTTP local:** com leitura de pressão e relógio simulados, `python tests/recuperacao_wsgi.py` verificou saída 75, nova prontidão e perda do histórico após iniciar outro processo. O relançamento nesse ensaio foi feito pelo teste. A recuperação pelo supervisor do Render fica para o deploy de homologação.
+- **Outra espécie:** a folha pública de tomateiro veio em MPO com três imagens. O original foi rejeitado pela validação de foto estática. Reencodificada em JPEG estático, a foto percorreu a CNN real e ficou inconclusiva no modo público sem Gemini, sem hipóteses de morango. Com a resposta negativa do Gemini simulada, apareceu o aviso de outra espécie. Reteste com o Gemini real pendente. [Foto CC0 de Wolan268](https://commons.wikimedia.org/wiki/File:Tomato_septoria_leaf_spot_3028.jpg)
+
+1. Faça deploy manual da branch e confirme o SHA servido, `/prontidao` e `/saude`. No serviço já existente, confira `AQUAVITA_MEMORIA=1`, `AQUAVITA_MEM_REINICIAR=1`, `AQUAVITA_MEM_ALERTA_MB=400`, `AQUAVITA_MEM_PRESSAO_MB=450`, `AQUAVITA_MEM_CRITICA_MB=480`, `AQUAVITA_EXIGIR_ESPECIE=1` e `MALLOC_ARENA_MAX=2`. Mantenha os segredos, a versão Python, a porta e o start atuais.
+2. Consulte Campinas e escolha Campinas, SP. Repita com Campinas, SP e CEP público. Se houver 502, anote a hora UTC e o SHA. Capture as linhas `clima host=api.open-meteo.com etapa=previsao tentativa=…` e `clima etapa=previsao categoria=… http=…`; inclua a categoria de rede, duração de cada tentativa e o status upstream. Confirme se ViaCEP e geocodificação responderam na mesma janela. Um 429 aponta para limitação do provedor, um erro TLS/DNS para a conexão, e um 200 com estrutura ou janela inválida para o conteúdo recebido. Evite copiar URLs com parâmetros, CEPs privados ou corpos de resposta completos. [Limites e tráfego externo do Render](https://render.com/docs/free)
+3. Com Gemini ativo, envie pelo menos 20 fotos sequenciais, incluindo as referências saudável, sintomáticas, salinidade, tomate JPEG e uma foto grande. Respeite os limites de consultas e anote picos, latência, `memoria evento=limpeza`, `nivel`, `operacao_adiada` e eventuais reinícios. Prove retorno de `/prontidao` e novo PID no log se houver saída 75. Se precisar induzir pressão para validar o relançamento, use serviço de homologação isolado e limiares temporários calibrados com o consumo observado. [Diagnóstico de falhas do Render](https://render.com/docs/troubleshooting-deploys)
+4. Declare Aurora, substrato e gotejamento. Verifique o reconhecimento e a recuperação dos três dados sem pedir localização. Faça uma pergunta de irrigação dependente do tempo, abra os links de duas fontes, converse sobre a última foto e dê continuidade a um caso com duas fotografias.
+5. Baixe um PDF, tente reabri-lo em outro navegador e após expiração. Confira Google Places se já tiver configuração autorizada, busca externa sem chave e mensagens durante interrupção. Por fim, revise os limites do plano gratuito e as permissões para decidir sobre a v1.0.0.
+
+**Arquivos da rodada:** código de imagem, API, memória, servidor, clima, ReAct, PDF e interface na tabela acima; `.env.example`, `render.yaml`, `.github/workflows/testes.yml`, `tests/test_homologacao_render.py`, `tests/test_memoria.py`, `tests/recuperacao_wsgi.py`, `tests/navegador.cjs`, README e CHANGELOG. Pesos, vetores RAG, notebooks, dados e créditos preservados.
+
+## Registro da auditoria anterior
+
 14 de dezembro de 2026 · Branch `fix/validacao-final` · Revisão de partida `6935866` da `origin/main`
 
 **Parecer.** A revisão está pronta para a nova rodada de homologação. A release v1.0.0 ainda depende da execução no Render, do reteste com Gemini e da revisão das permissões de distribuição. O fluxo local com CNN, Grad-CAM, hipóteses lexicais e PDF foi exercitado com as duas fotos públicas da homologação. ViaCEP e Open-Meteo responderam no reteste real.

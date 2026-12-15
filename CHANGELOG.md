@@ -2,6 +2,14 @@
 
 ## Não publicado — homologação final
 
+- A lista de localidades mostra município e UF e usa as coordenadas da opção selecionada. O cliente também aceita o formato textual anterior durante a transição.
+- As consultas climáticas registram a etapa, o código HTTP e a categoria de falha com tentativas limitadas. A intenção de clima exige uma consulta meteorológica ou um pedido de irrigação ligado a um período, sem presumir que cultivo em substrato seja semi-hidropônico.
+- A inferência usa lotes menores, redimensiona antes das sobreposições e guarda só as imagens JPEG usadas pelo PDF. O modo público limita operações pesadas e pode drenar o processo quando o cgroup permanece sob pressão crítica.
+- A interface apresenta erros recuperáveis em português para corpo vazio, HTML, indisponibilidade e timeout. Repetir uma solicitação exige uma ação do usuário.
+- A checagem pública mantém a triagem inconclusiva quando a espécie não é confirmada. Orientações sobre bordas queimadas priorizam rega, drenagem, adubação e possível salinidade.
+
+### Migração e recuperação anteriores
+
 - Restabelecidos uploads, inferência da CNN v4.1, Grad-CAM, hipóteses e download de PDF. Imagens inválidas e falhas internas têm respostas distintas.
 - Um recorte intermediário ou uma divergência entre a CNN e a segunda opinião pode manter a triagem inconclusiva. Pesos, índices RAG e resultados históricos foram preservados.
 - Conversa, casos de múltiplas fotos e acesso a relatórios vinculados à sessão, com limites de retenção. O chat pode recuperar fatos declarados e observações visuais da última análise.
