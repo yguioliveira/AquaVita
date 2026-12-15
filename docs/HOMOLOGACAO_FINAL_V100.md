@@ -40,8 +40,10 @@ A falha do segundo deploy coincide com o cadastro de `VISUAL_CROSSING_API_KEY`. 
 
 ## Resultados dos testes
 
-- Python 3.12.14 e lock Linux, com 90 dependências consistentes. Baseline offline de 83 aprovados e dois testes reais ignorados. Revisão offline de **102 aprovados**, com os dois testes reais executados separadamente.
+- Python 3.12.14 e lock Linux, com 90 dependências consistentes. Baseline offline de 83 aprovados e dois testes reais ignorados. Revisão offline de **102 aprovados**. Com os testes públicos habilitados, a suíte completa registrou **104 aprovados**.
 - `RUN_LIVE_TESTS=1 python -m pytest -q -m live` passou em dois cenários reais públicos de CEP, geocodificação/seleção de cidade e previsão. Visual Crossing e Gemini credenciados ficaram fora dessa execução.
+- Uma consulta real à variante pública Timeline, sem credenciais e para coordenadas municipais de Campinas, retornou HTTP 200, JSON, fuso `America/Sao_Paulo`, 16 datas e `queryCost=9`. O normalizador da aplicação processou a resposta capturada em sete dias históricos, sete de previsão, três no cartão e uma condição atual com instante. Isso confirma o contrato de dados nesse endpoint. O fallback com a chave e os limites do projeto Render segue pendente. [Timeline público](https://www.visualcrossing.com/resources/documentation/weather-api/free-weather-api-no-key/)
+- O texto extraído de um PDF real com dados de contingência simulados confirmou a atribuição Visual Crossing, a data da atualização e a indicação para consultar os valores diários na interface.
 - `python tests/recuperacao_wsgi.py` executou Waitress, simulou pressão crítica de 490 MB, observou saída 75 e confirmou a prontidão de um novo processo e a expiração do histórico volátil. Pressão elevada ociosa e inicialização sob pressão também têm testes unitários.
 - `node tests/navegador.cjs` com Playwright 1.66.0 e Chromium verificou viewports de 320 e 1.366 px, seleção de município, contingência atribuída sem leitura atual, retomada de erros, envio único, download simulado, navegação por fontes, foco e renderização segura.
 - As regressões novas injetaram Open-Meteo 429 e Visual Crossing 200, indisponibilidade dos dois, chave ausente, respostas malformadas/incompletas, esperas concorrentes, Gemini 503 seguido de sucesso, todos os modelos indisponíveis, 429 compartilhado, 404, 401/403, timeout, referência inexistente, validade do cache, pressão de memória e inicialização incompleta.
@@ -59,7 +61,7 @@ A classificação refere-se a esta revisão. Provas de funcionamento relatadas p
 | 4 | CEP | Aprovado | Campinas e São Paulo por ViaCEP real. |
 | 5 | Municípios homônimos | Aprovado | Catálogo IBGE e seleção simulada ponta a ponta no navegador. |
 | 6 | Previsão Open-Meteo | Aprovado | Duas consultas reais com a janela completa no teste de serviços públicos. |
-| 7 | Fallback Visual Crossing | Aprovado com ressalvas | HTTP 429 → 200 simulado com contrato Timeline. Chave e plano ativos pendentes. |
+| 7 | Fallback Visual Crossing | Aprovado com ressalvas | HTTP 429 → 200 simulado. Contrato confirmado com resposta Timeline pública real. Chave e plano ativos pendentes. |
 | 8 | Ambos os provedores indisponíveis | Aprovado | Falhas injetadas, resposta controlada e localização retida. |
 | 9 | Cache meteorológico | Aprovado | Cache novo, deduplicação e concorrência entre posições simulados. |
 | 10 | Cache de contingência | Aprovado | Idade, expiração, atribuição e ausência de leitura atual. |
